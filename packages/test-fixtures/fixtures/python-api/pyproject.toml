@@ -1,0 +1,9 @@
+[project]
+name = "fixture-python-api"
+version = "0.1.0"
+description = "Fixture Python API for CodeDrona testing"
+dependencies = []
+
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
