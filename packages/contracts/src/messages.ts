@@ -33,7 +33,11 @@ export type WebviewAction =
   | { type: "diff.reject"; payload: { taskId: string; blockId: string; reason?: string } }
   | { type: "change.undo"; payload: { changeId: string } }
   | { type: "secrets.saveKey"; payload: { provider: string; apiKey: string } }
-  | { type: "settings.request"; payload?: Record<string, unknown> };
+  | { type: "settings.request"; payload?: Record<string, unknown> }
+  | { type: "prediction.answer"; payload: { questionId: string; blockId: string; conceptId: string; answer: string } }
+  | { type: "confidence.rate"; payload: { conceptId: string; rating: number } }
+  | { type: "dashboard.request"; payload?: Record<string, unknown> }
+  | { type: "review.start"; payload: { conceptId: string } };
 
 // Extension Host -> Webview notification types
 export type HostNotification =
@@ -91,6 +95,48 @@ export type HostNotification =
       type: "error";
       payload: {
         message: string;
+      };
+    }
+  | {
+      type: "prediction.question";
+      payload: {
+        questionId: string;
+        blockId: string;
+        conceptId: string;
+        question: string;
+        kind: string;
+        difficulty: string;
+        hint?: string;
+      };
+    }
+  | {
+      type: "prediction.feedback";
+      payload: {
+        questionId: string;
+        isCorrect: boolean;
+        feedback: string;
+        misconception?: string;
+      };
+    }
+  | {
+      type: "dashboard.snapshot";
+      payload: {
+        totalConcepts: number;
+        averageMastery: number;
+        conceptsMastered: number;
+        conceptsInProgress: number;
+        conceptsNeedingReview: number;
+        misconceptionCount: number;
+        concepts: Array<{
+          conceptId: string;
+          name: string;
+          mastery: number;
+          exposure: number;
+          misconceptionCount: number;
+          needsReview: boolean;
+          lastUpdated: string;
+          prerequisiteIds: string[];
+        }>;
       };
     };
 

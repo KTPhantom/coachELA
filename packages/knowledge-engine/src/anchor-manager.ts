@@ -1,13 +1,21 @@
 import type { KnowledgeAnchor, ExplainabilityContract, Position } from "@codedrona/contracts";
 import { ContractValidator } from "@codedrona/explainability";
 import { LocalStoreRepository } from "./store/repository.js";
+import type { LearningStateEngine } from "./learning-engine.js";
 
 export class AnchorManager {
   private repository: LocalStoreRepository;
   private validator = new ContractValidator();
+  private learningEngine?: LearningStateEngine;
 
-  constructor(repository?: LocalStoreRepository) {
+  constructor(repository?: LocalStoreRepository, learningEngine?: LearningStateEngine) {
     this.repository = repository ?? new LocalStoreRepository();
+    this.learningEngine = learningEngine;
+  }
+
+  /** Allows late-binding of the LearningStateEngine (e.g. after extension activation). */
+  public setLearningEngine(engine: LearningStateEngine): void {
+    this.learningEngine = engine;
   }
 
   public getRepository(): LocalStoreRepository {
@@ -39,6 +47,42 @@ export class AnchorManager {
     };
 
     this.repository.saveAnchor(anchor);
+
+    // Auto-record learning events for every concept in the contract
+    if (this.learningEngine) {
+      const now = new Date().toISOString();
+      for (const concept of params.content.concepts) {
+        // Register taxonomy metadata so the engine knows the name + prerequisites
+        this.learningEngine.registerConcept({
+          id: concept.id,
+          name: concept.name,
+          prerequisiteIds: concept.prerequisiteIds ?? [],
+        });
+
+        // "seen" — developer was exposed to this concept via the anchor
+        this.learningEngine.recordEvent({
+          id: `evt-seen-${params.id}-${concept.id}`,
+          workspaceId: params.workspaceId,
+          userId: "default-user",
+          conceptId: concept.id,
+          kind: "seen",
+          payload: { anchorId: params.id, blockId: params.blockId },
+          timestamp: now,
+        });
+
+        // "explained" — the Why Stack was presented as a full explanation
+        this.learningEngine.recordEvent({
+          id: `evt-expl-${params.id}-${concept.id}`,
+          workspaceId: params.workspaceId,
+          userId: "default-user",
+          conceptId: concept.id,
+          kind: "explained",
+          payload: { anchorId: params.id, blockId: params.blockId },
+          timestamp: now,
+        });
+      }
+    }
+
     return anchor;
   }
 

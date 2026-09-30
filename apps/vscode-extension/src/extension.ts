@@ -1,23 +1,40 @@
 import * as vscode from "vscode";
 import { CoachCommands } from "@codedrona/contracts";
-import { AnchorManager, LearningStateEngine } from "@codedrona/knowledge-engine";
+import { AnchorManager, LearningStateEngine, PredictionEngine } from "@codedrona/knowledge-engine";
 import { DiffManager } from "./diff-manager.js";
 import { SecretManager } from "./secrets.js";
 import { CoachWebviewProvider } from "./coach-webview.js";
 import { DecorationManager } from "./decorations.js";
 import { AnchorExplorerProvider } from "./anchor-explorer.js";
+import { LearningDashboardProvider } from "./learning-dashboard.js";
 
 export function activate(context: vscode.ExtensionContext): void {
-  const anchorManager = new AnchorManager();
   const learningEngine = new LearningStateEngine();
+  const predictionEngine = new PredictionEngine();
+  const anchorManager = new AnchorManager(undefined, learningEngine);
   const diffManager = new DiffManager();
   const secretManager = new SecretManager(context.secrets);
   const decorationManager = new DecorationManager(anchorManager);
   const anchorExplorer = new AnchorExplorerProvider(anchorManager);
 
+  // Learning Dashboard webview provider
+  const learningDashboard = new LearningDashboardProvider(
+    context.extensionUri,
+    learningEngine,
+    predictionEngine
+  );
+
   // Register Tree View for Knowledge Anchors
   context.subscriptions.push(
     vscode.window.registerTreeDataProvider("codedrona.anchorExplorer", anchorExplorer)
+  );
+
+  // Register Learning Dashboard webview
+  context.subscriptions.push(
+    vscode.window.registerWebviewViewProvider(
+      LearningDashboardProvider.viewType,
+      learningDashboard
+    )
   );
 
   // Register Editor Decoration event listeners
@@ -41,10 +58,12 @@ export function activate(context: vscode.ExtensionContext): void {
     () => {
       anchorExplorer.refresh();
       decorationManager.updateDecorations(vscode.window.activeTextEditor);
-    }
+    },
+    learningDashboard,
+    learningEngine
   );
 
-  // Register Webview Provider
+  // Register Coach Webview Provider
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(
       CoachWebviewProvider.viewType,
@@ -92,7 +111,15 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
 
     vscode.commands.registerCommand(CoachCommands.RUN_PREDICTION, () => {
-      vscode.window.showInformationMessage("CodeDrona: Prediction challenge launched.");
+      // Trigger a prediction from the most recent anchor's contract
+      const anchors = anchorManager.listAnchors("default-workspace");
+      if (anchors.length > 0) {
+        const lastAnchor = anchors[anchors.length - 1];
+        learningDashboard.triggerPrediction(lastAnchor.content);
+        vscode.window.showInformationMessage("CodeDrona: Prediction challenge launched in Learning Dashboard.");
+      } else {
+        vscode.window.showWarningMessage("CodeDrona: No Knowledge Anchors available for prediction. Approve a diff block first.");
+      }
     }),
 
     vscode.commands.registerCommand(CoachCommands.REFRESH_GRAPH, () => {
@@ -100,7 +127,25 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
 
     vscode.commands.registerCommand(CoachCommands.EXPORT_LEARNING_DATA, () => {
-      vscode.window.showInformationMessage("CodeDrona: Learning state exported.");
+      const dashboard = learningEngine.getDashboard("default-workspace", "default-user");
+      const output = vscode.window.createOutputChannel("CodeDrona Learning Data");
+      output.clear();
+      output.appendLine("═══════════════════════════════════════════");
+      output.appendLine("  CodeDrona Learning State Export");
+      output.appendLine("═══════════════════════════════════════════");
+      output.appendLine(`Total Concepts: ${dashboard.totalConcepts}`);
+      output.appendLine(`Average Mastery: ${Math.round(dashboard.averageMastery * 100)}%`);
+      output.appendLine(`Mastered: ${dashboard.conceptsMastered}`);
+      output.appendLine(`In Progress: ${dashboard.conceptsInProgress}`);
+      output.appendLine(`Needing Review: ${dashboard.conceptsNeedingReview}`);
+      output.appendLine(`Active Misconceptions: ${dashboard.misconceptionCount}`);
+      output.appendLine("───────────────────────────────────────────");
+      for (const c of dashboard.concepts) {
+        output.appendLine(`  ${c.conceptId}: ${Math.round(c.mastery * 100)}% mastery, ${c.exposure} exposures${c.needsReview ? " ⚠ REVIEW" : ""}`);
+      }
+      output.appendLine("═══════════════════════════════════════════");
+      output.show(true);
+      vscode.window.showInformationMessage("CodeDrona: Learning state exported to output channel.");
     }),
 
     vscode.commands.registerCommand(CoachCommands.REVERT_CHANGE, async (changeId?: string) => {
