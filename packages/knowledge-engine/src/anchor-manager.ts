@@ -1,9 +1,18 @@
 import type { KnowledgeAnchor, ExplainabilityContract, Position } from "@codedrona/contracts";
 import { ContractValidator } from "@codedrona/explainability";
+import { LocalStoreRepository } from "./store/repository.js";
 
 export class AnchorManager {
-  private anchors = new Map<string, KnowledgeAnchor>();
+  private repository: LocalStoreRepository;
   private validator = new ContractValidator();
+
+  constructor(repository?: LocalStoreRepository) {
+    this.repository = repository ?? new LocalStoreRepository();
+  }
+
+  public getRepository(): LocalStoreRepository {
+    return this.repository;
+  }
 
   public createAnchor(params: {
     id: string;
@@ -29,29 +38,23 @@ export class AnchorManager {
       version: 1,
     };
 
-    this.anchors.set(anchor.id, anchor);
+    this.repository.saveAnchor(anchor);
     return anchor;
   }
 
   public getAnchor(id: string): KnowledgeAnchor | undefined {
-    return this.anchors.get(id);
+    return this.repository.getAnchor(id);
   }
 
   public findByFile(uri: string): KnowledgeAnchor[] {
-    return Array.from(this.anchors.values()).filter((a) => a.source.uri === uri);
+    return this.repository.listAnchors().filter((a) => a.source.uri === uri);
   }
 
   public markStale(id: string): boolean {
-    const anchor = this.anchors.get(id);
-    if (!anchor) return false;
-    anchor.status = "stale";
-    anchor.updatedAt = new Date().toISOString();
-    return true;
+    return this.repository.updateAnchorStatus(id, "stale");
   }
 
   public listAnchors(workspaceId?: string): KnowledgeAnchor[] {
-    const all = Array.from(this.anchors.values());
-    if (!workspaceId) return all;
-    return all.filter((a) => a.workspaceId === workspaceId);
+    return this.repository.listAnchors(workspaceId);
   }
 }

@@ -4,18 +4,44 @@ import { AnchorManager, LearningStateEngine } from "@codedrona/knowledge-engine"
 import { DiffManager } from "./diff-manager.js";
 import { SecretManager } from "./secrets.js";
 import { CoachWebviewProvider } from "./coach-webview.js";
+import { DecorationManager } from "./decorations.js";
+import { AnchorExplorerProvider } from "./anchor-explorer.js";
 
 export function activate(context: vscode.ExtensionContext): void {
   const anchorManager = new AnchorManager();
   const learningEngine = new LearningStateEngine();
   const diffManager = new DiffManager();
   const secretManager = new SecretManager(context.secrets);
+  const decorationManager = new DecorationManager(anchorManager);
+  const anchorExplorer = new AnchorExplorerProvider(anchorManager);
+
+  // Register Tree View for Knowledge Anchors
+  context.subscriptions.push(
+    vscode.window.registerTreeDataProvider("codedrona.anchorExplorer", anchorExplorer)
+  );
+
+  // Register Editor Decoration event listeners
+  context.subscriptions.push(
+    decorationManager,
+    vscode.window.onDidChangeActiveTextEditor((editor) => {
+      decorationManager.updateDecorations(editor);
+    }),
+    vscode.workspace.onDidChangeTextDocument((event) => {
+      if (vscode.window.activeTextEditor && event.document === vscode.window.activeTextEditor.document) {
+        decorationManager.updateDecorations(vscode.window.activeTextEditor);
+      }
+    })
+  );
 
   const coachProvider = new CoachWebviewProvider(
     context.extensionUri,
     diffManager,
     secretManager,
-    anchorManager
+    anchorManager,
+    () => {
+      anchorExplorer.refresh();
+      decorationManager.updateDecorations(vscode.window.activeTextEditor);
+    }
   );
 
   // Register Webview Provider
@@ -80,6 +106,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand(CoachCommands.REVERT_CHANGE, async (changeId?: string) => {
       const reverted = await diffManager.revertChange(changeId);
       if (reverted) {
+        anchorExplorer.refresh();
+        decorationManager.updateDecorations(vscode.window.activeTextEditor);
         vscode.window.showInformationMessage(`CodeDrona: Successfully reverted change "${reverted.summary}".`);
       } else {
         vscode.window.showWarningMessage("CodeDrona: No change available to revert.");

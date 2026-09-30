@@ -16,7 +16,8 @@ export class CoachWebviewProvider implements vscode.WebviewViewProvider {
     private readonly _extensionUri: vscode.Uri,
     private readonly _diffManager: DiffManager,
     private readonly _secretManager: SecretManager,
-    private readonly _anchorManager: AnchorManager
+    private readonly _anchorManager: AnchorManager,
+    private readonly _onAnchorCreated?: () => void
   ) {}
 
   public resolveWebviewView(
@@ -123,6 +124,8 @@ export class CoachWebviewProvider implements vscode.WebviewViewProvider {
             },
             content: block.contract,
           });
+
+          this._onAnchorCreated?.();
 
           block.status = "applied";
 

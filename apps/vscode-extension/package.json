@@ -59,6 +59,10 @@
           "type": "webview",
           "id": "codedrona.coachView",
           "name": "Coach"
+        },
+        {
+          "id": "codedrona.anchorExplorer",
+          "name": "Knowledge Anchors"
         }
       ]
     }
@@ -73,7 +77,8 @@
     "@codedrona/contracts": "workspace:*",
     "@codedrona/explainability": "workspace:*",
     "@codedrona/knowledge-engine": "workspace:*",
-    "@codedrona/agent-runtime": "workspace:*"
+    "@codedrona/agent-runtime": "workspace:*",
+    "@codedrona/ast-engine": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.13.4",

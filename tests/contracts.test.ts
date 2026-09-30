@@ -105,7 +105,7 @@ describe("AnchorManager", () => {
     });
 
     expect(anchor.id).toBe("anc-1");
-    expect(manager.getAnchor("anc-1")).toBe(anchor);
+    expect(manager.getAnchor("anc-1")).toEqual(anchor);
     expect(manager.findByFile("file:///src/calculator.ts")).toHaveLength(1);
   });
 });
