@@ -1,10 +1,30 @@
 import * as vscode from "vscode";
 import { CoachCommands } from "@codedrona/contracts";
 import { AnchorManager, LearningStateEngine } from "@codedrona/knowledge-engine";
+import { DiffManager } from "./diff-manager.js";
+import { SecretManager } from "./secrets.js";
+import { CoachWebviewProvider } from "./coach-webview.js";
 
 export function activate(context: vscode.ExtensionContext): void {
   const anchorManager = new AnchorManager();
   const learningEngine = new LearningStateEngine();
+  const diffManager = new DiffManager();
+  const secretManager = new SecretManager(context.secrets);
+
+  const coachProvider = new CoachWebviewProvider(
+    context.extensionUri,
+    diffManager,
+    secretManager,
+    anchorManager
+  );
+
+  // Register Webview Provider
+  context.subscriptions.push(
+    vscode.window.registerWebviewViewProvider(
+      CoachWebviewProvider.viewType,
+      coachProvider
+    )
+  );
 
   // Register commands
   context.subscriptions.push(
@@ -31,7 +51,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
 
     vscode.commands.registerCommand(CoachCommands.REVIEW_DIFF, () => {
-      vscode.window.showInformationMessage("CodeDrona: Diff review panel opened.");
+      vscode.window.showInformationMessage("CodeDrona: Diff review panel focused in Coach sidebar.");
     }),
 
     vscode.commands.registerCommand(CoachCommands.OPEN_ANCHOR, (anchorId?: string) => {
@@ -55,60 +75,15 @@ export function activate(context: vscode.ExtensionContext): void {
 
     vscode.commands.registerCommand(CoachCommands.EXPORT_LEARNING_DATA, () => {
       vscode.window.showInformationMessage("CodeDrona: Learning state exported.");
-    })
-  );
+    }),
 
-  // Register Coach Webview Sidebar Provider
-  context.subscriptions.push(
-    vscode.window.registerWebviewViewProvider("codedrona.coachView", {
-      resolveWebviewView(webviewView) {
-        webviewView.webview.options = {
-          enableScripts: true,
-        };
-        webviewView.webview.html = `
-          <!DOCTYPE html>
-          <html lang="en">
-          <head>
-            <meta charset="UTF-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>CodeDrona Coach</title>
-            <style>
-              body {
-                font-family: var(--vscode-font-family);
-                padding: 12px;
-                color: var(--vscode-foreground);
-                background-color: var(--vscode-editor-background);
-              }
-              h2 {
-                font-size: 14px;
-                text-transform: uppercase;
-                letter-spacing: 0.05em;
-                margin-top: 0;
-              }
-              .badge {
-                display: inline-block;
-                padding: 2px 8px;
-                background-color: var(--vscode-badge-background);
-                color: var(--vscode-badge-foreground);
-                border-radius: 12px;
-                font-size: 11px;
-                margin-bottom: 12px;
-              }
-              p {
-                font-size: 12px;
-                line-height: 1.5;
-                color: var(--vscode-descriptionForeground);
-              }
-            </style>
-          </head>
-          <body>
-            <h2>CodeDrona AI Coach</h2>
-            <div class="badge">Safe Mode Active</div>
-            <p>Ready to guide you through building software with durable understanding.</p>
-          </body>
-          </html>
-        `;
-      },
+    vscode.commands.registerCommand(CoachCommands.REVERT_CHANGE, async (changeId?: string) => {
+      const reverted = await diffManager.revertChange(changeId);
+      if (reverted) {
+        vscode.window.showInformationMessage(`CodeDrona: Successfully reverted change "${reverted.summary}".`);
+      } else {
+        vscode.window.showWarningMessage("CodeDrona: No change available to revert.");
+      }
     })
   );
 }
