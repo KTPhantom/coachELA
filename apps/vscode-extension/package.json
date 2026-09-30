@@ -42,6 +42,14 @@
       {
         "command": "coach.exportLearningData",
         "title": "CodeDrona: Export Learning Data"
+      },
+      {
+        "command": "coach.runSandbox",
+        "title": "CodeDrona: Run Sandbox What-If Experiment"
+      },
+      {
+        "command": "coach.debugError",
+        "title": "CodeDrona: Debug Error with Hypotheses"
       }
     ],
     "viewsContainers": {
@@ -59,6 +67,16 @@
           "type": "webview",
           "id": "codedrona.coachView",
           "name": "Coach"
+        },
+        {
+          "type": "webview",
+          "id": "codedrona.learningDashboard",
+          "name": "Learning Progress"
+        },
+        {
+          "type": "webview",
+          "id": "codedrona.graphView",
+          "name": "Architecture Map"
         },
         {
           "id": "codedrona.anchorExplorer",

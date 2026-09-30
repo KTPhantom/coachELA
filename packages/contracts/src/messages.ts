@@ -22,6 +22,8 @@ export const CoachCommands = {
   REFRESH_GRAPH: "coach.refreshGraph",
   EXPORT_LEARNING_DATA: "coach.exportLearningData",
   REVERT_CHANGE: "coach.revertChange",
+  RUN_SANDBOX: "coach.runSandbox",
+  DEBUG_ERROR: "coach.debugError",
 } as const;
 export type CoachCommand = (typeof CoachCommands)[keyof typeof CoachCommands];
 
@@ -37,7 +39,11 @@ export type WebviewAction =
   | { type: "prediction.answer"; payload: { questionId: string; blockId: string; conceptId: string; answer: string } }
   | { type: "confidence.rate"; payload: { conceptId: string; rating: number } }
   | { type: "dashboard.request"; payload?: Record<string, unknown> }
-  | { type: "review.start"; payload: { conceptId: string } };
+  | { type: "review.start"; payload: { conceptId: string } }
+  | { type: "graph.request"; payload?: { filterKind?: string; filterFile?: string; depth?: number } }
+  | { type: "graph.nodeClick"; payload: { nodeId: string } }
+  | { type: "sandbox.run"; payload: { taskId: string; blockId: string } }
+  | { type: "debug.selectHypothesis"; payload: { hypothesisId: string } };
 
 // Extension Host -> Webview notification types
 export type HostNotification =
@@ -136,6 +142,54 @@ export type HostNotification =
           needsReview: boolean;
           lastUpdated: string;
           prerequisiteIds: string[];
+        }>;
+      };
+    }
+  | {
+      type: "graph.snapshot";
+      payload: {
+        nodes: Array<{
+          id: string;
+          kind: string;
+          label: string;
+          uri?: string;
+          metadata: Record<string, unknown>;
+        }>;
+        edges: Array<{
+          from: string;
+          to: string;
+          kind: string;
+          evidence: string[];
+        }>;
+        totalNodes: number;
+        totalEdges: number;
+        appliedFilter?: { kind?: string; file?: string; depth?: number };
+      };
+    }
+  | {
+      type: "sandbox.result";
+      payload: {
+        taskId: string;
+        blockId: string;
+        passed: boolean;
+        output: string;
+        durationMs: number;
+        reverted: boolean;
+      };
+    }
+  | {
+      type: "debug.hypotheses";
+      payload: {
+        diagnosticMessage: string;
+        fileUri: string;
+        hypotheses: Array<{
+          id: string;
+          rank: number;
+          description: string;
+          confidence: "low" | "medium" | "high";
+          relatedAnchorIds: string[];
+          relatedNodeIds: string[];
+          suggestedExperiment: string;
         }>;
       };
     };
