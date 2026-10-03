@@ -176,6 +176,15 @@ export class GraphViewProvider implements vscode.WebviewViewProvider {
       height: 100vh;
       overflow: hidden;
     }
+    /* ── Accessibility: reduced-motion & focus management ──────────────────── */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; animation: none !important; }
+    }
+    :focus-visible { outline: 2px solid var(--btn-bg, #0e639c); outline-offset: 2px; }
+    :focus:not(:focus-visible) { outline: none; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0;
+      margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+    button:disabled, [aria-disabled="true"] { cursor: not-allowed; opacity: .6; }
     .toolbar {
       display: flex;
       gap: 6px;
@@ -223,8 +232,9 @@ export class GraphViewProvider implements vscode.WebviewViewProvider {
   </style>
 </head>
 <body>
-  <div class="toolbar">
-    <select id="kindFilter">
+  <div class="toolbar" role="toolbar" aria-label="Graph filter controls">
+    <label for="kindFilter" class="sr-only">Filter by node kind</label>
+    <select id="kindFilter" aria-label="Node kind filter">
       <option value="">All kinds</option>
       <option value="file">Files</option>
       <option value="symbol">Symbols</option>
@@ -232,19 +242,24 @@ export class GraphViewProvider implements vscode.WebviewViewProvider {
       <option value="test">Tests</option>
       <option value="api">APIs</option>
     </select>
-    <input id="fileFilter" type="text" placeholder="Filter by file…" style="flex:1; min-width:80px;">
-    <select id="depthFilter">
+    <label for="fileFilter" class="sr-only">Filter by file name</label>
+    <input id="fileFilter" type="text" placeholder="Filter by file…"
+      aria-label="File name filter" style="flex:1; min-width:80px;">
+    <label for="depthFilter" class="sr-only">Depth limit</label>
+    <select id="depthFilter" aria-label="Graph depth limit">
       <option value="">No depth limit</option>
       <option value="1">Depth 1</option>
       <option value="2">Depth 2</option>
       <option value="3">Depth 3</option>
     </select>
-    <button class="btn" id="applyBtn">Apply</button>
-    <button class="btn" id="refreshBtn" style="background:transparent;border:1px solid var(--border);color:var(--fg);">↺</button>
+    <button class="btn" id="applyBtn" aria-label="Apply graph filters">Apply</button>
+    <button class="btn" id="refreshBtn"
+      style="background:transparent;border:1px solid var(--border);color:var(--fg);"
+      aria-label="Refresh architecture map">↺</button>
   </div>
-  <svg id="canvas"></svg>
-  <div class="stats" id="stats">Loading graph…</div>
-  <div class="tooltip" id="tooltip"></div>
+  <svg id="canvas" role="img" aria-label="Living architecture map — interactive force-directed graph"></svg>
+  <div class="stats" id="stats" aria-live="polite">Loading graph…</div>
+  <div class="tooltip" id="tooltip" role="tooltip" aria-hidden="true"></div>
 
   <script>
     const vscode = acquireVsCodeApi();

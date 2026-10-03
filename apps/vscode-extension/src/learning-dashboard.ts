@@ -234,6 +234,15 @@ export class LearningDashboardProvider implements vscode.WebviewViewProvider {
       color: var(--fg); background: var(--bg);
       font-size: 13px;
     }
+    /* ── Accessibility: reduced-motion & focus management ──────────────────── */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; animation: none !important; }
+    }
+    :focus-visible { outline: 2px solid var(--btn-bg, #0e639c); outline-offset: 2px; }
+    :focus:not(:focus-visible) { outline: none; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0;
+      margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+    button:disabled, [aria-disabled="true"] { cursor: not-allowed; opacity: .6; }
     .header {
       display: flex; justify-content: space-between; align-items: center;
       margin-bottom: 12px; padding-bottom: 8px;
@@ -320,51 +329,55 @@ export class LearningDashboardProvider implements vscode.WebviewViewProvider {
   </style>
 </head>
 <body>
-  <div class="header">
+  <div class="header" role="banner">
     <span class="title">Learning Dashboard</span>
-    <button class="btn btn-sm" id="refreshBtn">Refresh</button>
+    <button class="btn btn-sm" id="refreshBtn" aria-label="Refresh dashboard">Refresh</button>
   </div>
 
   <!-- Prediction Challenge Section -->
-  <div id="predictionCard" class="prediction-card hidden">
-    <div class="prediction-q" id="predQuestion"></div>
-    <div class="prediction-meta" id="predMeta"></div>
-    <div class="prediction-hint hidden" id="predHint"></div>
-    <textarea id="predInput" class="prediction-input" placeholder="Type your prediction..."></textarea>
-    <button id="predSubmitBtn" class="btn" style="width:100%">Submit Prediction</button>
-    <div id="predFeedback" class="feedback-card hidden"></div>
-  </div>
+  <section id="predictionCard" class="prediction-card hidden" aria-label="Prediction challenge" aria-live="polite">
+    <div class="prediction-q" id="predQuestion" role="heading" aria-level="3"></div>
+    <div class="prediction-meta" id="predMeta" aria-live="off"></div>
+    <div class="prediction-hint hidden" id="predHint" aria-live="off"></div>
+    <label for="predInput" class="sr-only">Your prediction answer</label>
+    <textarea id="predInput" class="prediction-input"
+      placeholder="Type your prediction..."
+      aria-label="Prediction answer" aria-multiline="true" aria-required="true"></textarea>
+    <button id="predSubmitBtn" class="btn" style="width:100%" aria-label="Submit prediction answer">Submit Prediction</button>
+    <div id="predFeedback" class="feedback-card hidden" role="alert" aria-live="assertive"></div>
+  </section>
 
   <!-- Overview Stats -->
-  <div class="stats" id="statsGrid">
-    <div class="stat-card">
-      <div class="stat-value stat-green" id="statMastered">0</div>
+  <section class="stats" id="statsGrid" aria-label="Learning overview statistics">
+    <div class="stat-card" role="figure" aria-label="Concepts mastered">
+      <div class="stat-value stat-green" id="statMastered" aria-live="polite">0</div>
       <div class="stat-label">Mastered</div>
     </div>
-    <div class="stat-card">
-      <div class="stat-value stat-amber" id="statInProgress">0</div>
+    <div class="stat-card" role="figure" aria-label="Concepts in progress">
+      <div class="stat-value stat-amber" id="statInProgress" aria-live="polite">0</div>
       <div class="stat-label">In Progress</div>
     </div>
-    <div class="stat-card">
-      <div class="stat-value stat-red" id="statReview">0</div>
+    <div class="stat-card" role="figure" aria-label="Concepts needing review">
+      <div class="stat-value stat-red" id="statReview" aria-live="polite">0</div>
       <div class="stat-label">Need Review</div>
     </div>
-    <div class="stat-card">
-      <div class="stat-value" id="statMisconceptions">0</div>
+    <div class="stat-card" role="figure" aria-label="Active misconceptions">
+      <div class="stat-value" id="statMisconceptions" aria-live="polite">0</div>
       <div class="stat-label">Misconceptions</div>
     </div>
-  </div>
+  </section>
 
   <!-- Average mastery bar -->
-  <div class="mastery-label">Overall Mastery: <strong id="masteryPercent">0%</strong></div>
-  <div class="mastery-bar-bg">
+  <div class="mastery-label" id="masteryLabel">Overall Mastery: <strong id="masteryPercent" aria-live="polite">0%</strong></div>
+  <div class="mastery-bar-bg" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"
+    aria-labelledby="masteryLabel" id="masteryBar">
     <div class="mastery-bar-fill" id="masteryFill" style="width:0%;background:var(--accent-amber);"></div>
   </div>
 
   <!-- Concept list -->
-  <div class="concept-list" id="conceptList">
+  <section class="concept-list" id="conceptList" aria-label="Tracked concepts" aria-live="polite">
     <div class="empty-state">No concepts tracked yet. Approve a diff block to begin learning.</div>
-  </div>
+  </section>
 
   <script>
     const vscode = acquireVsCodeApi();
@@ -456,6 +469,8 @@ export class LearningDashboardProvider implements vscode.WebviewViewProvider {
           const pct = Math.round(p.averageMastery * 100);
           els.masteryPercent.textContent = pct + "%";
           els.masteryFill.style.width = pct + "%";
+          const bar = document.getElementById("masteryBar");
+          if (bar) bar.setAttribute("aria-valuenow", String(pct));
           els.masteryFill.style.background =
             pct >= 70 ? "var(--accent-green)" :
             pct >= 40 ? "var(--accent-amber)" : "var(--accent-red)";

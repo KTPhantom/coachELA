@@ -3,6 +3,7 @@ import * as childProcess from "node:child_process";
 import * as path from "node:path";
 import { CoachCommands } from "@codedrona/contracts";
 import type { HumanCheckpoint } from "@codedrona/contracts";
+import { ActivationGuard } from "./activation-guard.js";
 import { OrchestratorEngine } from "@codedrona/agent-runtime";
 import { AnchorManager, LearningStateEngine, PredictionEngine } from "@codedrona/knowledge-engine";
 import { DiffManager } from "./diff-manager.js";
@@ -18,6 +19,9 @@ import { WorkspaceContextReader } from "./context-reader.js";
 import type { CoachTaskRunSummary } from "./coach-webview.js";
 
 export function activate(context: vscode.ExtensionContext): void {
+  // ── Activation performance guard (target: < 500 ms) ───────────────────────
+  const guard = new ActivationGuard(500);
+
   // ── Core services ──────────────────────────────────────────────────────────
   const learningEngine = new LearningStateEngine();
   const predictionEngine = new PredictionEngine();
@@ -184,6 +188,9 @@ export function activate(context: vscode.ExtensionContext): void {
       coachProvider
     )
   );
+
+  // ── Activation complete — measure and warn if slow ────────────────────────
+  guard.finish();
 
   // ── Commands ───────────────────────────────────────────────────────────────
   context.subscriptions.push(

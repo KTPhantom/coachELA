@@ -291,6 +291,16 @@ export class CoachWebviewProvider implements vscode.WebviewViewProvider {
       background-color: var(--bg);
       font-size: 13px;
     }
+    /* ── Accessibility: reduced-motion & focus management ──────────────────── */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; animation: none !important; }
+    }
+    :focus-visible { outline: 2px solid var(--btn-bg, #0e639c); outline-offset: 2px; }
+    :focus:not(:focus-visible) { outline: none; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0;
+      margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+    button, [role="button"] { cursor: pointer; }
+    button:disabled, [aria-disabled="true"] { cursor: not-allowed; opacity: .6; }
     .header {
       display: flex;
       justify-content: space-between;
@@ -441,35 +451,39 @@ export class CoachWebviewProvider implements vscode.WebviewViewProvider {
   </style>
 </head>
 <body>
-  <div class="header">
+  <div class="header" role="banner">
     <span class="title">CodeDrona Coach</span>
-    <span class="badge" id="modeBadge">Safe Mode</span>
+    <span class="badge" id="modeBadge" aria-live="polite">Safe Mode</span>
   </div>
 
-  <textarea id="taskInput" class="input-box" placeholder="Describe the outcome or feature you want to build..."></textarea>
-  <button id="planBtn" class="btn" style="width: 100%;">Plan with AI Coach</button>
+  <label for="taskInput" class="sr-only">Describe your task goal</label>
+  <textarea id="taskInput" class="input-box"
+    placeholder="Describe the outcome or feature you want to build..."
+    aria-label="Task goal description" aria-multiline="true"></textarea>
+  <button id="planBtn" class="btn" style="width: 100%;" aria-label="Plan task with AI Coach">Plan with AI Coach</button>
 
-  <div id="statusDiv" class="status-text">Ready to guide your project.</div>
+  <div id="statusDiv" class="status-text" role="status" aria-live="polite">Ready to guide your project.</div>
 
-  <div id="diffSection" style="display: none;">
+  <main id="diffSection" style="display: none;" aria-label="Proposed code change"
+    role="region">
     <div class="card">
       <div class="card-title">
         <span id="diffSummary">Proposed Block</span>
-        <span class="badge" style="background:#2ea043;">Awaiting Approval</span>
+        <span class="badge" style="background:#2ea043;" aria-label="Awaiting your approval">Awaiting Approval</span>
       </div>
-      <div id="whyStackContainer" class="why-stack"></div>
-      <div class="diff-container" id="diffPreview"></div>
-      <div class="actions-row">
-        <button id="approveBtn" class="btn" style="flex: 2; background: #238636;">Approve & Apply</button>
-        <button id="rejectBtn" class="btn btn-secondary" style="flex: 1;">Reject</button>
+      <div id="whyStackContainer" class="why-stack" role="list" aria-label="Why Stack explanation"></div>
+      <div class="diff-container" id="diffPreview" role="region" aria-label="Code diff preview" tabindex="0"></div>
+      <div class="actions-row" role="group" aria-label="Diff approval actions">
+        <button id="approveBtn" class="btn" style="flex: 2; background: #238636;" aria-label="Approve and apply this change">Approve &amp; Apply</button>
+        <button id="rejectBtn" class="btn btn-secondary" style="flex: 1;" aria-label="Reject this change">Reject</button>
       </div>
     </div>
-  </div>
+  </main>
 
-  <div id="undoContainer" style="display: none;">
+  <div id="undoContainer" style="display: none;" role="region" aria-label="Undo last change">
     <div class="undo-bar">
       <span id="undoMsg">Block applied cleanly.</span>
-      <button id="undoBtn" class="btn btn-secondary" style="padding: 3px 8px; font-size: 11px;">Undo Change</button>
+      <button id="undoBtn" class="btn btn-secondary" style="padding: 3px 8px; font-size: 11px;" aria-label="Undo last applied change">Undo Change</button>
     </div>
   </div>
 

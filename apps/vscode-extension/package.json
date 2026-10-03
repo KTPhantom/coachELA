@@ -12,6 +12,11 @@
     "Education",
     "Machine Learning"
   ],
+  "activationEvents": [
+    "onCommand:coach.startTask",
+    "onCommand:coach.explainSelection",
+    "onView:codedrona.coachView"
+  ],
   "main": "./dist/extension.js",
   "contributes": {
     "commands": [
@@ -89,7 +94,8 @@
     "vscode:prepublish": "pnpm run build",
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "clean": "rimraf dist"
+    "clean": "rimraf dist",
+    "package": "vsce package --no-dependencies"
   },
   "dependencies": {
     "@codedrona/contracts": "workspace:*",
@@ -101,6 +107,7 @@
   "devDependencies": {
     "@types/node": "^22.13.4",
     "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.2.1",
     "rimraf": "^6.0.1",
     "typescript": "^5.7.3"
   }

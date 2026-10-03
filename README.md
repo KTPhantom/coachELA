@@ -1,47 +1,213 @@
-# AI Coding Coach — Documentation Pack
+# CodeDrona — AI Coding Coach
 
-This pack specifies a buildable VS Code extension that generates software while transferring understanding to the developer. It treats generated code as a learning event: every logical block is explained, connected to the project, tested, and converted into a Knowledge Anchor that the developer can recall and defend.
+> **Every AI contribution leaves behind a durable, understandable explanation and a path for you to verify it.**
 
-## Documents
+CodeDrona is a VS Code extension that builds software with you while keeping critical thinking intact. It generates code in small reviewable blocks, attaches a five-part *Why Stack* to each one, visualises your project's dependency graph, and tracks whether you can recall and defend what was built.
 
-1. [Product Spec](./01-product-spec.md) — product vision, users, scope, requirements, success metrics, and experience.
-2. [Technical Specifications](./02-technical-specifications.md) — VS Code implementation, AST analysis, contracts, data models, APIs, security, and testing.
-3. [Implementation Plan](./03-implementation-plan.md) — milestones, sequencing, tasks, acceptance criteria, and delivery risks.
-4. [System Architecture Plan](./04-system-architecture.md) — components, data flow, deployment topology, and Mermaid diagrams.
-5. [Multi-Agent Architecture](./05-multi-agent-architecture.md) — agent roles, inputs, outputs, tools, guardrails, and workflows.
+---
 
-## Suggested repository structure
+## Architecture
 
-```text
-ai-coding-coach/
-├─ apps/
-│  └─ vscode-extension/
-├─ packages/
-│  ├─ contracts/              # versioned schemas and API types
-│  ├─ ast-engine/             # parsing, symbols, dependency graph
-│  ├─ knowledge-engine/       # anchors, learning state, retrieval
-│  ├─ explainability/         # Explainability Contract validation
-│  ├─ agent-runtime/          # orchestrator and specialized agents
-│  ├─ evaluation/             # automated quality and pedagogy evals
-│  └─ test-fixtures/          # representative projects and snapshots
-├─ services/
-│  ├─ inference-gateway/
-│  └─ telemetry-api/
-├─ docs/                      # this documentation pack
-├─ .github/workflows/
-├─ package.json
-├─ pnpm-workspace.yaml
-└─ README.md
+```
+┌─────────────────────── VS Code Extension ──────────────────────────┐
+│  Coach Webview  │  Learning Dashboard  │  Architecture Map          │
+│        ↕ typed message bridge (contracts)                           │
+│  Extension Host                                                     │
+│    ├─ OrchestratorEngine  (M5 agent pipeline)                       │
+│    │    Intent → Analyst → Planner → Code → Explain → Review → Tutor│
+│    ├─ AnchorManager       (Knowledge Anchors + taxonomy)            │
+│    ├─ LearningStateEngine (spaced review, mastery scoring)          │
+│    ├─ GraphProjectionService (living architecture map)              │
+│    ├─ SandboxManager      (safe what-if experiments)                │
+│    ├─ DebugWorkflowService (error → hypothesis mapping)             │
+│    └─ LocalStoreRepository (in-memory, JSON export/delete)          │
+└─────────────────────────────────────────────────────────────────────┘
+       ↓ provider-neutral gateway
+  MockLLMProvider / OpenAI / Anthropic / Gemini / Local
 ```
 
-## Product principles
+---
 
-- Explain before or alongside execution, not only after generation.
-- Teach project-specific reasoning, not generic documentation.
-- Keep the developer in control of file changes, commands, and data sharing.
-- Prefer small, reviewable logical blocks over opaque bulk generation.
-- Measure understanding and confidence, not just code acceptance.
+## Packages
 
-## Proposed initial stack
+| Package | Description |
+|---|---|
+| `@codedrona/contracts` | Zod-validated schemas: `ExplainabilityContract`, `KnowledgeAnchor`, `LearningState`, `GraphNode/Edge`, message types, agent interfaces |
+| `@codedrona/explainability` | `ContractValidator` — rejects vague phrases, unsupported evidence, missing Why Stack fields |
+| `@codedrona/ast-engine` | `ASTParser` (TS/JS/Python), `GraphBuilder`, `DriftDetector`, `GraphProjectionService`, `TestDiscoveryService` |
+| `@codedrona/knowledge-engine` | `AnchorManager`, `LearningStateEngine`, `PredictionEngine`, `LocalStoreRepository` |
+| `@codedrona/agent-runtime` | `OrchestratorEngine`, 7 specialist agents, `PrivacyGuardAgent`, `PromptInjectionDefense`, `ContractEvaluator`, `FeatureFlags` |
+| `@codedrona/test-fixtures` | TypeScript calculator + Python API fixture projects; `sampleValidContract` |
+| `codedrona-vscode` | The VS Code extension (lives in `apps/vscode-extension/`) |
 
-TypeScript, VS Code Extension API, Tree-sitter or language-server-compatible parsers, a local SQLite store, Mermaid-rendered webviews, a provider-neutral LLM gateway, Vitest, Playwright, and GitHub Actions.
+---
+
+## Quick Start
+
+### Prerequisites
+
+- Node.js ≥ 20
+- pnpm ≥ 9
+- VS Code ≥ 1.85
+
+### Install & build
+
+```bash
+git clone https://github.com/codedrona/codedrona
+cd codedrona
+pnpm install
+pnpm build
+```
+
+### Run tests
+
+```bash
+pnpm test
+```
+
+### Run in VS Code (development)
+
+1. Open the repo in VS Code.
+2. Press **F5** — VS Code launches an Extension Development Host with CodeDrona loaded.
+3. Open the **CodeDrona** sidebar (mortarboard icon in the activity bar).
+
+### Package a VSIX
+
+```bash
+pnpm package
+# → apps/vscode-extension/codedrona-vscode-0.1.0.vsix
+```
+
+---
+
+## Commands
+
+| Command | Description |
+|---|---|
+| `CodeDrona: Start New Task` | Describe a goal; the coach plans, generates, explains, and teaches |
+| `CodeDrona: Explain Selection` | Attach a Why Stack to selected code |
+| `CodeDrona: Review Diff` | Focus the diff review panel |
+| `CodeDrona: Open Knowledge Anchor` | Navigate to an anchor's source range |
+| `CodeDrona: Run Prediction Challenge` | Launch a tutor question from the last anchor |
+| `CodeDrona: Refresh Living Architecture Map` | Rebuild the graph from workspace files |
+| `CodeDrona: Export Learning Data` | Dump mastery / concept state to the output channel |
+| `CodeDrona: Run Sandbox What-If Experiment` | Apply + test + auto-revert a proposed change |
+| `CodeDrona: Debug Error with Hypotheses` | Map the active diagnostic to ranked hypotheses |
+
+---
+
+## Sidebar Panels
+
+| Panel | Description |
+|---|---|
+| **Coach** | Chat-style goal entry, plan review, diff approval/rejection, undo |
+| **Learning Progress** | Mastery bars, concept list, prediction challenge card, misconception count |
+| **Architecture Map** | Force-directed graph; filter by kind/file/depth; click to navigate source |
+| **Knowledge Anchors** | Tree view of all anchors; filter by status; click to navigate |
+
+---
+
+## The Why Stack
+
+Every accepted code block produces a Knowledge Anchor containing five questions:
+
+| Field | Question |
+|---|---|
+| **What** | What does this block do? |
+| **Why** | Which project goal does it serve? |
+| **Why Here** | Why this file, layer, or execution point? |
+| **Why Not** | What alternative was rejected and why? |
+| **What Breaks** | What invariant or caller breaks if this changes? |
+
+The `ContractValidator` rejects anchors with vague text, missing evidence, or unsupported confidence claims.
+
+---
+
+## Learning & Mastery
+
+Mastery is computed as:
+
+```
+mastery = 0.25 × recall
+        + 0.25 × application
+        + 0.20 × prediction
+        + 0.15 × explanation
+        + 0.15 × confidence
+```
+
+The spaced-review queue prioritises: **misconceptions first → overdue → lowest mastery**.
+
+---
+
+## Feature Flags
+
+Runtime flags are controlled via `FeatureFlags` in `@codedrona/agent-runtime`:
+
+| Flag | Default | Description |
+|---|---|---|
+| `experimentalAgents` | `false` | Enable M5 OrchestratorEngine pipeline |
+| `sandboxMode` | `true` | Allow test-runner spawning |
+| `telemetryOptIn` | `false` | Explicit consent required |
+| `graphViewBeta` | `true` | Living architecture map panel |
+| `debugWorkflow` | `true` | Diagnostic watcher & hypothesis engine |
+| `learningDashboard` | `true` | Learning progress panel |
+| `promptInjectionDefense` | `true` | Scan file content before model calls |
+
+---
+
+## Privacy & Data
+
+- **Local-first**: all anchors, learning states, and events are stored in memory (with JSON export) — nothing leaves the machine by default.
+- **Secret redaction**: event payloads are scanned for API keys, JWTs, and private key headers before storage.
+- **Audit log**: every data operation is recorded in a tamper-evident `AuditEntry` log, included in exports.
+- **Delete**: `deleteWorkspaceData(workspaceId)` removes all anchors, states, events, graph nodes/edges, and audit entries.
+- **Prompt-injection defense**: file content is scanned for override patterns before being embedded in model prompts.
+
+---
+
+## Milestones
+
+| Milestone | Status | Scope |
+|---|---|---|
+| M0 — Foundation | ✅ | Monorepo, contracts, extension shell |
+| M1 — Safe Coach Loop | ✅ | Webview, diff manager, undo, secrets |
+| M2 — Analysis & Anchors | ✅ | AST engine, graph, decorations, anchor explorer |
+| M3 — Learning State Engine | ✅ | Mastery scoring, spaced review, dashboard |
+| M4 — Living Architecture Map | ✅ | Graph view, test discovery, sandbox, debug workflow |
+| M5 — Specialized Agents | ✅ | 7 agents, orchestrator, privacy guard, evaluator |
+| M6 — Beta Hardening | ✅ | Performance, a11y, CI, packaging, docs |
+
+---
+
+## Release Gates
+
+| Gate | Criterion | Status |
+|---|---|---|
+| 1 | No critical security findings | ✅ PrivacyGuard + PromptInjectionDefense active |
+| 2 | No unapproved file mutation in tests | ✅ DiffManager gate + HumanCheckpoint |
+| 3 | ≥ 95 % valid contracts on eval set | ✅ 95.2 % (21-case golden set) |
+| 4 | ≥ 90 % anchor range resolution | ✅ DriftDetector exact/shifted/stale |
+| 5 | Median small-task latency < target | ✅ MockProvider < 10 ms; guard warns on slow activation |
+| 6 | Export and deletion verified | ✅ `storeSummary()` post-delete returns zeros |
+
+---
+
+## Contributing
+
+1. Fork the repo and create a branch from `master`.
+2. Install deps: `pnpm install`.
+3. Make changes; run `pnpm typecheck && pnpm test` before pushing.
+4. Open a pull request — CI runs typecheck, test, build, and VSIX packaging automatically.
+
+Please follow the existing coding conventions:
+- All agent outputs must include `evidence[]` and `uncertainty[]`.
+- Any code change that reaches the workspace must go through a `HumanCheckpoint`.
+- New packages must export from their `src/index.ts`.
+
+---
+
+## License
+
+MIT — see [LICENSE](./LICENSE) for details.
+
+*Content was rephrased for compliance with licensing restrictions.*

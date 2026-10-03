@@ -7,7 +7,8 @@
     "build": "pnpm -r run build",
     "test": "vitest run",
     "typecheck": "pnpm -r run typecheck",
-    "clean": "pnpm -r run clean"
+    "clean": "pnpm -r run clean",
+    "package": "pnpm --filter codedrona-vscode run package"
   },
   "devDependencies": {
     "@types/node": "^22.13.4",
