@@ -4,7 +4,15 @@ import { WorkspaceContextReader } from "./context-reader.js";
 import { TaskPlanner, type TaskPlan } from "./planner.js";
 import { DiffManager } from "./diff-manager.js";
 import { SecretManager } from "./secrets.js";
-import { AnchorManager } from "@codedrona/knowledge-engine";
+import { AnchorManager, LearningStateEngine } from "@codedrona/knowledge-engine";
+import type { LearningDashboardProvider } from "./learning-dashboard.js";
+
+export interface CoachTaskRunSummary {
+  taskId: string;
+  finalState: string;
+  summary: string;
+  applied: boolean;
+}
 
 export class CoachWebviewProvider implements vscode.WebviewViewProvider {
   public static readonly viewType = "codedrona.coachView";
@@ -17,7 +25,10 @@ export class CoachWebviewProvider implements vscode.WebviewViewProvider {
     private readonly _diffManager: DiffManager,
     private readonly _secretManager: SecretManager,
     private readonly _anchorManager: AnchorManager,
-    private readonly _onAnchorCreated?: () => void
+    private readonly _onAnchorCreated?: () => void,
+    private readonly _learningDashboard?: LearningDashboardProvider,
+    private readonly _learningEngine?: LearningStateEngine,
+    private readonly _runOrchestratedTask?: (prompt: string) => Promise<CoachTaskRunSummary>
   ) {}
 
   public resolveWebviewView(
@@ -58,6 +69,27 @@ export class CoachWebviewProvider implements vscode.WebviewViewProvider {
     try {
       switch (action.type) {
         case "task.start": {
+          if (this._runOrchestratedTask) {
+            this._postMessage({
+              type: "state.updated",
+              payload: { state: "Running agent workflow; awaiting approval before changes or test commands..." },
+            });
+            const run = await this._runOrchestratedTask(action.payload.prompt);
+            this._postMessage({
+              type: "state.updated",
+              payload: {
+                taskId: run.taskId,
+                state: run.summary,
+                plan: [{
+                  id: run.taskId,
+                  title: `Agent workflow: ${run.finalState}`,
+                  status: run.applied ? "applied" : "rejected",
+                }],
+              },
+            });
+            break;
+          }
+
           const snapshot = WorkspaceContextReader.getSnapshot();
           this._postMessage({
             type: "state.updated",
@@ -126,6 +158,22 @@ export class CoachWebviewProvider implements vscode.WebviewViewProvider {
           });
 
           this._onAnchorCreated?.();
+
+          // Record learning events for concepts in this block
+          for (const concept of block.contract.concepts) {
+            this._learningEngine?.recordEvent({
+              id: `evt-apply-${Date.now()}-${concept.id}`,
+              workspaceId: "default-workspace",
+              userId: "default-user",
+              conceptId: concept.id,
+              kind: "modified",
+              payload: { blockId: block.id, summary: block.summary },
+              timestamp: new Date().toISOString(),
+            });
+          }
+
+          // Trigger prediction challenge in Learning Dashboard
+          this._learningDashboard?.triggerPrediction(block.contract);
 
           block.status = "applied";
 

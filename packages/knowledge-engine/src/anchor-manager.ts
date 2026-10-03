@@ -34,6 +34,7 @@ export class AnchorManager {
       throw new Error(`Cannot create KnowledgeAnchor with invalid contract: ${report.errors.join("; ")}`);
     }
 
+    const createdAt = new Date().toISOString();
     const anchor: KnowledgeAnchor = {
       id: params.id,
       workspaceId: params.workspaceId,
@@ -41,8 +42,8 @@ export class AnchorManager {
       source: params.source,
       content: params.content,
       status: "active",
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      createdAt,
+      updatedAt: createdAt,
       version: 1,
     };
 

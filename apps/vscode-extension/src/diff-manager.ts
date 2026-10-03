@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import * as path from "node:path";
 
 export interface AppliedChangeRecord {
   changeId: string;
@@ -30,7 +31,13 @@ export class DiffManager {
       throw new Error("No open workspace folder to apply changes to.");
     }
 
-    const fileUri = vscode.Uri.joinPath(workspaceFolder.uri, params.fileRelativePath);
+    const normalizedPath = params.fileRelativePath.replace(/\\/g, "/");
+    const targetPath = path.resolve(workspaceFolder.uri.fsPath, normalizedPath);
+    const relativeTarget = path.relative(workspaceFolder.uri.fsPath, targetPath);
+    if (!relativeTarget || relativeTarget === "." || relativeTarget.startsWith(`..${path.sep}`) || path.isAbsolute(relativeTarget)) {
+      throw new Error(`Refusing to apply a change outside the workspace: ${params.fileRelativePath}`);
+    }
+    const fileUri = vscode.Uri.file(targetPath);
     let previousContent = "";
 
     try {

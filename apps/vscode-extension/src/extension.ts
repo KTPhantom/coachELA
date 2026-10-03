@@ -1,5 +1,9 @@
 import * as vscode from "vscode";
+import * as childProcess from "node:child_process";
+import * as path from "node:path";
 import { CoachCommands } from "@codedrona/contracts";
+import type { HumanCheckpoint } from "@codedrona/contracts";
+import { OrchestratorEngine } from "@codedrona/agent-runtime";
 import { AnchorManager, LearningStateEngine, PredictionEngine } from "@codedrona/knowledge-engine";
 import { DiffManager } from "./diff-manager.js";
 import { SecretManager } from "./secrets.js";
@@ -10,6 +14,8 @@ import { LearningDashboardProvider } from "./learning-dashboard.js";
 import { GraphViewProvider } from "./graph-view.js";
 import { SandboxManager } from "./sandbox-manager.js";
 import { DebugWorkflowService } from "./debug-workflow.js";
+import { WorkspaceContextReader } from "./context-reader.js";
+import type { CoachTaskRunSummary } from "./coach-webview.js";
 
 export function activate(context: vscode.ExtensionContext): void {
   // ── Core services ──────────────────────────────────────────────────────────
@@ -24,6 +30,56 @@ export function activate(context: vscode.ExtensionContext): void {
   // ── M4 services ────────────────────────────────────────────────────────────
   const sandboxManager = new SandboxManager(diffManager);
   const debugWorkflow = new DebugWorkflowService(anchorManager);
+  const orchestrator = new OrchestratorEngine(
+    undefined,
+    async (checkpoint) => requestTaskCheckpoint(checkpoint),
+    {
+      applyPatch: async (patch, contract) => {
+        const change = await diffManager.applyBlockChange({
+          taskId: contract.taskId,
+          blockId: contract.blockId,
+          fileRelativePath: patch.targetFile,
+          newContent: patch.newContent,
+          summary: contract.change.summary,
+        });
+        try {
+          const lastLine = Math.max(0, patch.newContent.split("\n").length - 1);
+          anchorManager.createAnchor({
+            id: `anchor-${change.changeId}`,
+            workspaceId: contract.change.files.length > 0
+              ? vscode.workspace.workspaceFolders?.[0]?.uri.toString() ?? "default-workspace"
+              : "default-workspace",
+            blockId: contract.blockId,
+            source: {
+              uri: patch.targetFile,
+              start: { line: 0, character: 0 },
+              end: { line: lastLine, character: 0 },
+            },
+            content: contract,
+          });
+          for (const concept of contract.concepts) {
+            learningEngine.recordEvent({
+              id: `evt-applied-${change.changeId}-${concept.id}`,
+              workspaceId: vscode.workspace.workspaceFolders?.[0]?.uri.toString() ?? "default-workspace",
+              userId: "default-user",
+              conceptId: concept.id,
+              kind: "modified",
+              payload: { blockId: contract.blockId, changeId: change.changeId },
+              timestamp: new Date().toISOString(),
+            });
+          }
+          anchorExplorer.refresh();
+          decorationManager.updateDecorations(vscode.window.activeTextEditor);
+          learningDashboard.triggerPrediction(contract);
+        } catch (error) {
+          await diffManager.revertChange(change.changeId);
+          throw error;
+        }
+        return { applied: true, changeId: change.changeId, summary: change.summary };
+      },
+      verifyPatch: async (_patch, contract) => runWorkspaceVerification(contract.change.summary),
+    }
+  );
 
   // ── Webview providers ──────────────────────────────────────────────────────
   const learningDashboard = new LearningDashboardProvider(
@@ -118,7 +174,8 @@ export function activate(context: vscode.ExtensionContext): void {
       decorationManager.updateDecorations(vscode.window.activeTextEditor);
     },
     learningDashboard,
-    learningEngine
+    learningEngine,
+    async (prompt) => runCoachTask(prompt, orchestrator)
   );
 
   context.subscriptions.push(
@@ -136,7 +193,7 @@ export function activate(context: vscode.ExtensionContext): void {
         placeHolder: "e.g., Add token refresh logic to authentication service",
       });
       if (input) {
-        vscode.window.showInformationMessage(`CodeDrona: Initialized task planning for "${input}"`);
+        await runCoachTask(input, orchestrator);
       }
     }),
 
@@ -298,4 +355,128 @@ export function activate(context: vscode.ExtensionContext): void {
 
 export function deactivate(): void {
   // Cleanup handled by context.subscriptions
+}
+
+async function requestTaskCheckpoint(checkpoint: HumanCheckpoint): Promise<boolean> {
+  let detail = `Prototype mode: the configured runtime currently uses MockLLMProvider. Generated code is a deterministic placeholder, not a production implementation.\n\n${checkpoint.description}`;
+  if (checkpoint.kind === "plan-approval") {
+    const blocks = checkpoint.data?.blocks;
+    if (Array.isArray(blocks)) {
+      detail += `\n\n${blocks.map((block) => {
+        const entry = block as { title?: string; targetFile?: string; description?: string };
+        return `• ${entry.title ?? "Block"} — ${entry.targetFile ?? "unknown file"}\n  ${entry.description ?? ""}`;
+      }).join("\n")}`;
+    }
+  } else if (checkpoint.kind === "diff-approval") {
+    const diff = typeof checkpoint.data?.diff === "string" ? checkpoint.data.diff : "No diff preview was provided.";
+    const document = await vscode.workspace.openTextDocument({ language: "diff", content: diff });
+    await vscode.window.showTextDocument(document, { preview: true });
+    detail += "\n\nReview the opened diff. No workspace file is changed until you approve.";
+  }
+
+  const choice = await vscode.window.showWarningMessage(
+    `CodeDrona approval required: ${checkpoint.kind}`,
+    { modal: true, detail },
+    "Approve",
+    "Cancel"
+  );
+  return choice === "Approve";
+}
+
+async function runCoachTask(prompt: string, orchestrator: OrchestratorEngine): Promise<CoachTaskRunSummary> {
+  const workspaceContext = await WorkspaceContextReader.readAgentContext();
+  const result = await orchestrator.run({ rawPrompt: prompt, workspaceContext });
+  const reason = result.history.at(-1)?.metadata?.reason;
+  const verification = result.verification?.summary;
+  const summary = result.finalState === "Complete"
+    ? `Task completed. ${verification ?? "Verification passed."}`
+    : `Task stopped at ${result.finalState}${typeof reason === "string" ? `: ${reason}` : "."}`;
+
+  if (result.finalState === "Complete") {
+    vscode.window.showInformationMessage(`CodeDrona: ${summary}`);
+  } else {
+    vscode.window.showWarningMessage(`CodeDrona: ${summary}`);
+  }
+
+  return {
+    taskId: result.taskId,
+    finalState: result.finalState,
+    summary,
+    applied: result.application?.applied === true,
+  };
+}
+
+async function runWorkspaceVerification(summary: string): Promise<{
+  passed: boolean;
+  summary: string;
+  evidence: Array<{ kind: "test"; ref: string; claim: string }>;
+}> {
+  const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
+  if (!workspaceFolder) return { passed: false, summary: "Workspace folder is no longer available.", evidence: [] };
+
+  const approval = await vscode.window.showWarningMessage(
+    "CodeDrona requests permission to run the workspace test suite.",
+    { modal: true, detail: "Command: pnpm test\nThis command may execute project-defined scripts. It will not run unless approved." },
+    "Run Tests",
+    "Cancel"
+  );
+  if (approval !== "Run Tests") {
+    return { passed: false, summary: "Test command was not approved; verification was deferred.", evidence: [] };
+  }
+
+  const outputChannel = vscode.window.createOutputChannel("CodeDrona Verification");
+  outputChannel.clear();
+  outputChannel.appendLine(`Verification: ${summary}`);
+  outputChannel.appendLine("Command: pnpm test");
+
+  const result = await new Promise<{ code: number | null; output: string; timedOut: boolean }>((resolve) => {
+    const child = childProcess.spawn("pnpm", ["test"], {
+      cwd: workspaceFolder.uri.fsPath,
+      shell: process.platform === "win32",
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let output = "";
+    let settled = false;
+    const append = (chunk: Buffer) => {
+      output += chunk.toString();
+      if (output.length > 250_000) output = output.slice(-250_000);
+    };
+    child.stdout?.on("data", append);
+    child.stderr?.on("data", append);
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      child.kill();
+      resolve({ code: null, output, timedOut: true });
+    }, 120_000);
+    child.on("error", (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ code: null, output: `${output}\n${error.message}`, timedOut: false });
+    });
+    child.on("close", (code) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ code, output, timedOut: false });
+    });
+  });
+
+  outputChannel.appendLine(result.output || "(no output)");
+  outputChannel.appendLine(result.timedOut ? "Timed out after 120 seconds." : `Exit code: ${result.code}`);
+  outputChannel.show(true);
+  const passed = !result.timedOut && result.code === 0;
+  return {
+    passed,
+    summary: result.timedOut
+      ? "Workspace test suite timed out after 120 seconds."
+      : `Workspace test suite ${passed ? "passed" : "failed"}${result.code === null ? " to start" : ` (exit ${result.code})`}.`,
+    evidence: [{
+      kind: "test",
+      ref: "pnpm test",
+      claim: `Test command ${passed ? "passed" : "did not pass"}; output is available in the CodeDrona Verification channel.`,
+    }],
+  };
 }
