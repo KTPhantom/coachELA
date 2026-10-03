@@ -91,23 +91,24 @@
     }
   },
   "scripts": {
-    "vscode:prepublish": "pnpm run build",
-    "build": "tsc",
+    "vscode:prepublish": "node esbuild.mjs",
+    "build": "node esbuild.mjs --dev",
     "typecheck": "tsc --noEmit",
     "clean": "rimraf dist",
     "package": "vsce package --no-dependencies"
   },
   "dependencies": {
+    "@codedrona/agent-runtime": "workspace:*",
+    "@codedrona/ast-engine": "workspace:*",
     "@codedrona/contracts": "workspace:*",
     "@codedrona/explainability": "workspace:*",
-    "@codedrona/knowledge-engine": "workspace:*",
-    "@codedrona/agent-runtime": "workspace:*",
-    "@codedrona/ast-engine": "workspace:*"
+    "@codedrona/knowledge-engine": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.13.4",
     "@types/vscode": "^1.85.0",
     "@vscode/vsce": "^3.2.1",
+    "esbuild": "^0.28.2",
     "rimraf": "^6.0.1",
     "typescript": "^5.7.3"
   }
