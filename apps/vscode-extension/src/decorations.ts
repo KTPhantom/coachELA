@@ -8,7 +8,7 @@ export class DecorationManager {
   constructor(private readonly anchorManager: AnchorManager) {
     this.decorationType = vscode.window.createTextEditorDecorationType({
       after: {
-        contentText: " ⚓ [CodeDrona Anchor]",
+        contentText: " ⚓ [CoachELA Anchor]",
         color: new vscode.ThemeColor("editorCodeLens.foreground"),
         margin: "0 0 0 16px",
         fontStyle: "italic",

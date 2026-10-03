@@ -1,8 +1,8 @@
-# CodeDrona — AI Coding Coach
+# CoachELA — AI Coding Coach
 
 > **Every AI contribution leaves behind a durable, understandable explanation and a path for you to verify it.**
 
-CodeDrona is a VS Code extension that builds software with you while keeping critical thinking intact. It generates code in small reviewable blocks, attaches a five-part *Why Stack* to each one, visualises your project's dependency graph, and tracks whether you can recall and defend what was built.
+CoachELA is a VS Code extension that builds software with you while keeping critical thinking intact. It generates code in small reviewable blocks, attaches a five-part *Why Stack* to each one, visualises your project's dependency graph, and tracks whether you can recall and defend what was built.
 
 ---
 
@@ -38,7 +38,7 @@ CodeDrona is a VS Code extension that builds software with you while keeping cri
 | `@codedrona/knowledge-engine` | `AnchorManager`, `LearningStateEngine`, `PredictionEngine`, `LocalStoreRepository` |
 | `@codedrona/agent-runtime` | `OrchestratorEngine`, 7 specialist agents, `PrivacyGuardAgent`, `PromptInjectionDefense`, `ContractEvaluator`, `FeatureFlags` |
 | `@codedrona/test-fixtures` | TypeScript calculator + Python API fixture projects; `sampleValidContract` |
-| `codedrona-vscode` | The VS Code extension (lives in `apps/vscode-extension/`) |
+| `coachela-vscode` | The VS Code extension (lives in `apps/vscode-extension/`) |
 
 ---
 
@@ -75,7 +75,7 @@ pnpm test
 
 ```bash
 pnpm package
-# → apps/vscode-extension/codedrona-vscode-0.1.0.vsix
+# → apps/vscode-extension/coachela-vscode-0.1.0.vsix
 ```
 
 ---

@@ -15,7 +15,7 @@ export interface CoachTaskRunSummary {
 }
 
 export class CoachWebviewProvider implements vscode.WebviewViewProvider {
-  public static readonly viewType = "codedrona.coachView";
+  public static readonly viewType = "coachela.coachView";
   private _view?: vscode.WebviewView;
   private _currentPlan?: TaskPlan;
   private _planner = new TaskPlanner();
@@ -266,7 +266,7 @@ export class CoachWebviewProvider implements vscode.WebviewViewProvider {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CodeDrona Coach</title>
+  <title>CoachELA Coach</title>
   <style>
     :root {
       --bg: var(--vscode-sideBar-background, #1e1e1e);
@@ -452,7 +452,7 @@ export class CoachWebviewProvider implements vscode.WebviewViewProvider {
 </head>
 <body>
   <div class="header" role="banner">
-    <span class="title">CodeDrona Coach</span>
+    <span class="title">CoachELA Coach</span>
     <span class="badge" id="modeBadge" aria-live="polite">Safe Mode</span>
   </div>
 

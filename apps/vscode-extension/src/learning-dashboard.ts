@@ -19,7 +19,7 @@ import {
  * navigation.
  */
 export class LearningDashboardProvider implements vscode.WebviewViewProvider {
-  public static readonly viewType = "codedrona.learningDashboard";
+  public static readonly viewType = "coachela.learningDashboard";
   private _view?: vscode.WebviewView;
   private _pendingQuestions = new Map<string, PredictionQuestion>();
 
@@ -212,7 +212,7 @@ export class LearningDashboardProvider implements vscode.WebviewViewProvider {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CodeDrona Learning Dashboard</title>
+  <title>CoachELA Learning Dashboard</title>
   <style>
     :root {
       --bg: var(--vscode-sideBar-background, #1e1e1e);

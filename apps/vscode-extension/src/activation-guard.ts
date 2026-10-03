@@ -32,7 +32,7 @@ export class ActivationGuard {
     this._finished = true;
     const elapsed = Date.now() - this._startMs;
 
-    const channel = vscode.window.createOutputChannel("CodeDrona");
+    const channel = vscode.window.createOutputChannel("CoachELA");
     channel.appendLine(
       `[Activation] Extension activated in ${elapsed} ms (threshold: ${this._thresholdMs} ms)`
     );

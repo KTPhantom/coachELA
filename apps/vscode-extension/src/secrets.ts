@@ -1,7 +1,7 @@
 import type * as vscode from "vscode";
 
 export class SecretManager {
-  private static readonly KEY_PREFIX = "codedrona.provider.";
+  private static readonly KEY_PREFIX = "coachela.provider.";
 
   constructor(private readonly secretStorage: vscode.SecretStorage) {}
 

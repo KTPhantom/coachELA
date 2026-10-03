@@ -18,7 +18,7 @@ import { GraphBuilder } from "@codedrona/ast-engine";
  *   navigates the editor to the source range.
  */
 export class GraphViewProvider implements vscode.WebviewViewProvider {
-  public static readonly viewType = "codedrona.graphView";
+  public static readonly viewType = "coachela.graphView";
   private _view?: vscode.WebviewView;
   private readonly _projection = new GraphProjectionService();
   private readonly _parser = new ASTParser();

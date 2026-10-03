@@ -1,9 +1,9 @@
 {
-  "name": "codedrona-vscode",
-  "displayName": "CodeDrona (AI Coding Coach)",
+  "name": "coachela-vscode",
+  "displayName": "CoachELA (AI Coding Coach)",
   "description": "AI Coding Coach that generates software while transferring durable understanding to the developer",
   "version": "0.1.0",
-  "publisher": "codedrona",
+  "publisher": "coachela",
   "engines": {
     "vscode": "^1.85.0"
   },
@@ -15,76 +15,76 @@
   "activationEvents": [
     "onCommand:coach.startTask",
     "onCommand:coach.explainSelection",
-    "onView:codedrona.coachView"
+    "onView:coachela.coachView"
   ],
   "main": "./dist/extension.js",
   "contributes": {
     "commands": [
       {
         "command": "coach.startTask",
-        "title": "CodeDrona: Start New Task"
+        "title": "CoachELA: Start New Task"
       },
       {
         "command": "coach.explainSelection",
-        "title": "CodeDrona: Explain Selection"
+        "title": "CoachELA: Explain Selection"
       },
       {
         "command": "coach.reviewDiff",
-        "title": "CodeDrona: Review Diff"
+        "title": "CoachELA: Review Diff"
       },
       {
         "command": "coach.openAnchor",
-        "title": "CodeDrona: Open Knowledge Anchor"
+        "title": "CoachELA: Open Knowledge Anchor"
       },
       {
         "command": "coach.runPrediction",
-        "title": "CodeDrona: Run Prediction Challenge"
+        "title": "CoachELA: Run Prediction Challenge"
       },
       {
         "command": "coach.refreshGraph",
-        "title": "CodeDrona: Refresh Living Architecture Map"
+        "title": "CoachELA: Refresh Living Architecture Map"
       },
       {
         "command": "coach.exportLearningData",
-        "title": "CodeDrona: Export Learning Data"
+        "title": "CoachELA: Export Learning Data"
       },
       {
         "command": "coach.runSandbox",
-        "title": "CodeDrona: Run Sandbox What-If Experiment"
+        "title": "CoachELA: Run Sandbox What-If Experiment"
       },
       {
         "command": "coach.debugError",
-        "title": "CodeDrona: Debug Error with Hypotheses"
+        "title": "CoachELA: Debug Error with Hypotheses"
       }
     ],
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "codedrona-sidebar",
-          "title": "CodeDrona",
+          "id": "coachela-sidebar",
+          "title": "CoachELA",
           "icon": "$(mortar-board)"
         }
       ]
     },
     "views": {
-      "codedrona-sidebar": [
+      "coachela-sidebar": [
         {
           "type": "webview",
-          "id": "codedrona.coachView",
+          "id": "coachela.coachView",
           "name": "Coach"
         },
         {
           "type": "webview",
-          "id": "codedrona.learningDashboard",
+          "id": "coachela.learningDashboard",
           "name": "Learning Progress"
         },
         {
           "type": "webview",
-          "id": "codedrona.graphView",
+          "id": "coachela.graphView",
           "name": "Architecture Map"
         },
         {
-          "id": "codedrona.anchorExplorer",
+          "id": "coachela.anchorExplorer",
           "name": "Knowledge Anchors"
         }
       ]

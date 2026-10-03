@@ -99,7 +99,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   // ── Tree view: Knowledge Anchors ───────────────────────────────────────────
   context.subscriptions.push(
-    vscode.window.registerTreeDataProvider("codedrona.anchorExplorer", anchorExplorer)
+    vscode.window.registerTreeDataProvider("coachela.anchorExplorer", anchorExplorer)
   );
 
   // ── Webview: Learning Dashboard ────────────────────────────────────────────
@@ -145,11 +145,11 @@ export function activate(context: vscode.ExtensionContext): void {
         if (analysis.hypotheses.length === 0) return;
         const top = analysis.hypotheses[0];
         vscode.window.showWarningMessage(
-          `CodeDrona Debug: ${top.description}`,
+          `CoachELA Debug: ${top.description}`,
           "Show Hypotheses"
         ).then((choice) => {
           if (choice === "Show Hypotheses") {
-            const output = vscode.window.createOutputChannel("CodeDrona Debug");
+            const output = vscode.window.createOutputChannel("CoachELA Debug");
             output.clear();
             output.appendLine(`═══ Debug Hypotheses for: ${analysis.context.fileUri} ═══`);
             output.appendLine(`Error: ${analysis.context.message}`);
@@ -196,7 +196,7 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     vscode.commands.registerCommand(CoachCommands.START_TASK, async () => {
       const input = await vscode.window.showInputBox({
-        prompt: "Describe the outcome or feature you would like to build with CodeDrona",
+        prompt: "Describe the outcome or feature you would like to build with CoachELA",
         placeHolder: "e.g., Add token refresh logic to authentication service",
       });
       if (input) {
@@ -212,23 +212,23 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       const selectedText = editor.document.getText(editor.selection);
       vscode.window.showInformationMessage(
-        `CodeDrona: Analyzing selected block (${selectedText.split("\n").length} lines)`
+        `CoachELA: Analyzing selected block (${selectedText.split("\n").length} lines)`
       );
     }),
 
     vscode.commands.registerCommand(CoachCommands.REVIEW_DIFF, () => {
-      vscode.window.showInformationMessage("CodeDrona: Diff review panel focused in Coach sidebar.");
+      vscode.window.showInformationMessage("CoachELA: Diff review panel focused in Coach sidebar.");
     }),
 
     vscode.commands.registerCommand(CoachCommands.OPEN_ANCHOR, (anchorId?: string) => {
       if (anchorId) {
         const anchor = anchorManager.getAnchor(anchorId);
         if (anchor) {
-          vscode.window.showInformationMessage(`CodeDrona: Opened anchor "${anchor.content.whyStack.what}"`);
+          vscode.window.showInformationMessage(`CoachELA: Opened anchor "${anchor.content.whyStack.what}"`);
           return;
         }
       }
-      vscode.window.showInformationMessage("CodeDrona: Knowledge Anchor explorer opened.");
+      vscode.window.showInformationMessage("CoachELA: Knowledge Anchor explorer opened.");
     }),
 
     vscode.commands.registerCommand(CoachCommands.RUN_PREDICTION, () => {
@@ -236,23 +236,23 @@ export function activate(context: vscode.ExtensionContext): void {
       if (anchors.length > 0) {
         const lastAnchor = anchors[anchors.length - 1];
         learningDashboard.triggerPrediction(lastAnchor.content);
-        vscode.window.showInformationMessage("CodeDrona: Prediction challenge launched in Learning Dashboard.");
+        vscode.window.showInformationMessage("CoachELA: Prediction challenge launched in Learning Dashboard.");
       } else {
-        vscode.window.showWarningMessage("CodeDrona: No Knowledge Anchors available for prediction. Approve a diff block first.");
+        vscode.window.showWarningMessage("CoachELA: No Knowledge Anchors available for prediction. Approve a diff block first.");
       }
     }),
 
     vscode.commands.registerCommand(CoachCommands.REFRESH_GRAPH, async () => {
       await graphViewProvider.refresh();
-      vscode.window.showInformationMessage("CodeDrona: Living architecture map refreshed.");
+      vscode.window.showInformationMessage("CoachELA: Living architecture map refreshed.");
     }),
 
     vscode.commands.registerCommand(CoachCommands.EXPORT_LEARNING_DATA, () => {
       const dashboard = learningEngine.getDashboard("default-workspace", "default-user");
-      const output = vscode.window.createOutputChannel("CodeDrona Learning Data");
+      const output = vscode.window.createOutputChannel("CoachELA Learning Data");
       output.clear();
       output.appendLine("═══════════════════════════════════════════");
-      output.appendLine("  CodeDrona Learning State Export");
+      output.appendLine("  CoachELA Learning State Export");
       output.appendLine("═══════════════════════════════════════════");
       output.appendLine(`Total Concepts: ${dashboard.totalConcepts}`);
       output.appendLine(`Average Mastery: ${Math.round(dashboard.averageMastery * 100)}%`);
@@ -268,7 +268,7 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       output.appendLine("═══════════════════════════════════════════");
       output.show(true);
-      vscode.window.showInformationMessage("CodeDrona: Learning state exported to output channel.");
+      vscode.window.showInformationMessage("CoachELA: Learning state exported to output channel.");
     }),
 
     vscode.commands.registerCommand(CoachCommands.REVERT_CHANGE, async (changeId?: string) => {
@@ -276,9 +276,9 @@ export function activate(context: vscode.ExtensionContext): void {
       if (reverted) {
         anchorExplorer.refresh();
         decorationManager.updateDecorations(vscode.window.activeTextEditor);
-        vscode.window.showInformationMessage(`CodeDrona: Successfully reverted change "${reverted.summary}".`);
+        vscode.window.showInformationMessage(`CoachELA: Successfully reverted change "${reverted.summary}".`);
       } else {
-        vscode.window.showWarningMessage("CodeDrona: No change available to revert.");
+        vscode.window.showWarningMessage("CoachELA: No change available to revert.");
       }
     }),
 
@@ -287,14 +287,14 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand(CoachCommands.RUN_SANDBOX, async () => {
       const anchors = anchorManager.listAnchors("default-workspace");
       if (anchors.length === 0) {
-        vscode.window.showWarningMessage("CodeDrona: No anchors available. Approve a block first.");
+        vscode.window.showWarningMessage("CoachELA: No anchors available. Approve a block first.");
         return;
       }
       const anchor = anchors[anchors.length - 1];
       const files = anchor.content.change.files;
       if (files.length === 0) return;
 
-      vscode.window.showInformationMessage("CodeDrona: Running sandbox what-if experiment…");
+      vscode.window.showInformationMessage("CoachELA: Running sandbox what-if experiment…");
       try {
         const result = await sandboxManager.runExperiment({
           taskId: anchor.content.taskId,
@@ -304,27 +304,27 @@ export function activate(context: vscode.ExtensionContext): void {
           summary: `Sandbox for ${anchor.content.change.summary}`,
         });
         const status = result.passed ? "✓ Tests passed" : "✗ Tests failed";
-        const output = vscode.window.createOutputChannel("CodeDrona Sandbox");
+        const output = vscode.window.createOutputChannel("CoachELA Sandbox");
         output.clear();
         output.appendLine(`═══ Sandbox Result: ${status} (${result.durationMs}ms) ═══`);
         output.appendLine(result.output);
         output.show(true);
-        vscode.window.showInformationMessage(`CodeDrona Sandbox: ${status}. Change has been reverted.`);
+        vscode.window.showInformationMessage(`CoachELA Sandbox: ${status}. Change has been reverted.`);
       } catch (err) {
-        vscode.window.showErrorMessage(`CodeDrona Sandbox: ${err instanceof Error ? err.message : String(err)}`);
+        vscode.window.showErrorMessage(`CoachELA Sandbox: ${err instanceof Error ? err.message : String(err)}`);
       }
     }),
 
     vscode.commands.registerCommand(CoachCommands.DEBUG_ERROR, () => {
       const editor = vscode.window.activeTextEditor;
       if (!editor) {
-        vscode.window.showWarningMessage("CodeDrona: Open a file with errors to use Debug Error.");
+        vscode.window.showWarningMessage("CoachELA: Open a file with errors to use Debug Error.");
         return;
       }
       const diagnostics = vscode.languages.getDiagnostics(editor.document.uri);
       const errors = diagnostics.filter((d) => d.severity === vscode.DiagnosticSeverity.Error);
       if (errors.length === 0) {
-        vscode.window.showInformationMessage("CodeDrona: No errors found in the active file.");
+        vscode.window.showInformationMessage("CoachELA: No errors found in the active file.");
         return;
       }
 
@@ -341,7 +341,7 @@ export function activate(context: vscode.ExtensionContext): void {
         currentGraphEdges
       );
 
-      const output = vscode.window.createOutputChannel("CodeDrona Debug");
+      const output = vscode.window.createOutputChannel("CoachELA Debug");
       output.clear();
       output.appendLine(`═══ Debug Hypotheses ═══`);
       output.appendLine(`Error: ${diag.message}`);
@@ -354,7 +354,7 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       output.show(true);
       vscode.window.showInformationMessage(
-        `CodeDrona: Found ${analysis.hypotheses.length} hypothesis(es) for the active error.`
+        `CoachELA: Found ${analysis.hypotheses.length} hypothesis(es) for the active error.`
       );
     })
   );
@@ -382,7 +382,7 @@ async function requestTaskCheckpoint(checkpoint: HumanCheckpoint): Promise<boole
   }
 
   const choice = await vscode.window.showWarningMessage(
-    `CodeDrona approval required: ${checkpoint.kind}`,
+    `CoachELA approval required: ${checkpoint.kind}`,
     { modal: true, detail },
     "Approve",
     "Cancel"
@@ -400,9 +400,9 @@ async function runCoachTask(prompt: string, orchestrator: OrchestratorEngine): P
     : `Task stopped at ${result.finalState}${typeof reason === "string" ? `: ${reason}` : "."}`;
 
   if (result.finalState === "Complete") {
-    vscode.window.showInformationMessage(`CodeDrona: ${summary}`);
+    vscode.window.showInformationMessage(`CoachELA: ${summary}`);
   } else {
-    vscode.window.showWarningMessage(`CodeDrona: ${summary}`);
+    vscode.window.showWarningMessage(`CoachELA: ${summary}`);
   }
 
   return {
@@ -422,7 +422,7 @@ async function runWorkspaceVerification(summary: string): Promise<{
   if (!workspaceFolder) return { passed: false, summary: "Workspace folder is no longer available.", evidence: [] };
 
   const approval = await vscode.window.showWarningMessage(
-    "CodeDrona requests permission to run the workspace test suite.",
+    "CoachELA requests permission to run the workspace test suite.",
     { modal: true, detail: "Command: pnpm test\nThis command may execute project-defined scripts. It will not run unless approved." },
     "Run Tests",
     "Cancel"
@@ -431,7 +431,7 @@ async function runWorkspaceVerification(summary: string): Promise<{
     return { passed: false, summary: "Test command was not approved; verification was deferred.", evidence: [] };
   }
 
-  const outputChannel = vscode.window.createOutputChannel("CodeDrona Verification");
+  const outputChannel = vscode.window.createOutputChannel("CoachELA Verification");
   outputChannel.clear();
   outputChannel.appendLine(`Verification: ${summary}`);
   outputChannel.appendLine("Command: pnpm test");
