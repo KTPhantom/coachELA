@@ -68,8 +68,8 @@ pnpm test
 ### Run in VS Code (development)
 
 1. Open the repo in VS Code.
-2. Press **F5** — VS Code launches an Extension Development Host with CodeDrona loaded.
-3. Open the **CodeDrona** sidebar (mortarboard icon in the activity bar).
+2. Press **F5** — VS Code launches an Extension Development Host with CoachELA loaded.
+3. Open the **CoachELA** sidebar (mortarboard icon in the activity bar).
 
 ### Package a VSIX
 
@@ -84,15 +84,15 @@ pnpm package
 
 | Command | Description |
 |---|---|
-| `CodeDrona: Start New Task` | Describe a goal; the coach plans, generates, explains, and teaches |
-| `CodeDrona: Explain Selection` | Attach a Why Stack to selected code |
-| `CodeDrona: Review Diff` | Focus the diff review panel |
-| `CodeDrona: Open Knowledge Anchor` | Navigate to an anchor's source range |
-| `CodeDrona: Run Prediction Challenge` | Launch a tutor question from the last anchor |
-| `CodeDrona: Refresh Living Architecture Map` | Rebuild the graph from workspace files |
-| `CodeDrona: Export Learning Data` | Dump mastery / concept state to the output channel |
-| `CodeDrona: Run Sandbox What-If Experiment` | Apply + test + auto-revert a proposed change |
-| `CodeDrona: Debug Error with Hypotheses` | Map the active diagnostic to ranked hypotheses |
+| `CoachELA: Start New Task` | Describe a goal; the coach plans, generates, explains, and teaches |
+| `CoachELA: Explain Selection` | Attach a Why Stack to selected code |
+| `CoachELA: Review Diff` | Focus the diff review panel |
+| `CoachELA: Open Knowledge Anchor` | Navigate to an anchor's source range |
+| `CoachELA: Run Prediction Challenge` | Launch a tutor question from the last anchor |
+| `CoachELA: Refresh Living Architecture Map` | Rebuild the graph from workspace files |
+| `CoachELA: Export Learning Data` | Dump mastery / concept state to the output channel |
+| `CoachELA: Run Sandbox What-If Experiment` | Apply + test + auto-revert a proposed change |
+| `CoachELA: Debug Error with Hypotheses` | Map the active diagnostic to ranked hypotheses |
 
 ---
 

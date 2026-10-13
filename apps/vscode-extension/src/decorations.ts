@@ -56,7 +56,7 @@ export class DecorationManager {
     md.supportHtml = true;
 
     const why = anchor.content.whyStack;
-    md.appendMarkdown(`### ⚓ CodeDrona Knowledge Anchor\n\n`);
+    md.appendMarkdown(`### ⚓ CoachELA Knowledge Anchor\n\n`);
     md.appendMarkdown(`**Status:** \`${anchor.status}\` | **Block:** \`${anchor.blockId}\`\n\n`);
     md.appendMarkdown(`---\n\n`);
     md.appendMarkdown(`**What:** ${why.what}\n\n`);

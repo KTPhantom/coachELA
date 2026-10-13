@@ -44,7 +44,7 @@ export class ActivationGuard {
       );
       channel.show(false); // show without taking focus
       vscode.window.showWarningMessage(
-        `CodeDrona: Extension activated slowly (${elapsed} ms). ` +
+        `CoachELA: Extension activated slowly (${elapsed} ms). ` +
         `Heavy workspace scanning has been deferred to first use.`
       );
     }

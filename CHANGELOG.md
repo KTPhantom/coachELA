@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- MIT license files at the repository and VS Code extension package roots.
+
+### Changed
+- VSIX packaging now includes only the extension bundle, manifest, and license; repository and license metadata are declared.
+- Updated remaining user-facing product labels and README command names to CoachELA.
+
 ---
 
 ## [0.6.0] — 2026-09-30 — M6: Beta Hardening

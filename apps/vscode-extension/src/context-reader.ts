@@ -71,7 +71,7 @@ export class WorkspaceContextReader {
   public static async readAgentContext(): Promise<WorkspaceContext> {
     const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
     if (!workspaceFolder) {
-      throw new Error("Open a workspace folder before starting a CodeDrona task.");
+      throw new Error("Open a workspace folder before starting a CoachELA task.");
     }
 
     const files = new Map<string, string>();

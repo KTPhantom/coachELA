@@ -137,7 +137,7 @@ export class GraphViewProvider implements vscode.WebviewViewProvider {
       const uri = vscode.Uri.file(uriStr);
       vscode.window.showTextDocument(uri, { preview: true }).then(undefined, () => {
         // If the file can't be opened, show an informational notice
-        vscode.window.showInformationMessage(`CodeDrona: Cannot open ${uriStr}`);
+        vscode.window.showInformationMessage(`CoachELA: Cannot open ${uriStr}`);
       });
     } catch {
       // ignore
@@ -154,7 +154,7 @@ export class GraphViewProvider implements vscode.WebviewViewProvider {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CodeDrona — Living Architecture Map</title>
+  <title>CoachELA — Living Architecture Map</title>
   <style>
     :root {
       --bg: var(--vscode-sideBar-background, #1e1e1e);

@@ -4,6 +4,11 @@
   "description": "AI Coding Coach that generates software while transferring durable understanding to the developer",
   "version": "0.1.0",
   "publisher": "coachela",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/codedrona/codedrona"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },

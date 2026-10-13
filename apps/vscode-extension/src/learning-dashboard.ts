@@ -8,7 +8,7 @@ import {
 
 /**
  * LearningDashboardProvider renders the Learning Progress dashboard as a
- * secondary webview panel in the CodeDrona sidebar. It drives the M3
+ * secondary webview panel in the CoachELA sidebar. It drives the M3
  * prediction interaction loop:
  *
  *   1. User approves a diff block → CoachWebview triggers prediction
@@ -160,7 +160,7 @@ export class LearningDashboardProvider implements vscode.WebviewViewProvider {
           });
           this._sendDashboard();
           vscode.window.showInformationMessage(
-            `CodeDrona: Reviewing concept "${action.payload.conceptId}".`
+            `CoachELA: Reviewing concept "${action.payload.conceptId}".`
           );
           break;
         }

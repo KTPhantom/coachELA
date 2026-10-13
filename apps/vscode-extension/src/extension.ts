@@ -207,7 +207,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand(CoachCommands.EXPLAIN_SELECTION, () => {
       const editor = vscode.window.activeTextEditor;
       if (!editor || editor.selection.isEmpty) {
-        vscode.window.showWarningMessage("Please select code to explain with CodeDrona.");
+        vscode.window.showWarningMessage("Please select code to explain with CoachELA.");
         return;
       }
       const selectedText = editor.document.getText(editor.selection);
@@ -483,7 +483,7 @@ async function runWorkspaceVerification(summary: string): Promise<{
     evidence: [{
       kind: "test",
       ref: "pnpm test",
-      claim: `Test command ${passed ? "passed" : "did not pass"}; output is available in the CodeDrona Verification channel.`,
+      claim: `Test command ${passed ? "passed" : "did not pass"}; output is available in the CoachELA Verification channel.`,
     }],
   };
 }

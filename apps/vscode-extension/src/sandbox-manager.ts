@@ -94,7 +94,7 @@ export class SandboxManager {
         } catch {
           // revert failure is logged but does not mask the original result
           vscode.window.showWarningMessage(
-            `CodeDrona Sandbox: Could not revert sandbox change "${record.changeId}". Please undo manually.`
+            `CoachELA Sandbox: Could not revert sandbox change "${record.changeId}". Please undo manually.`
           );
         }
       }

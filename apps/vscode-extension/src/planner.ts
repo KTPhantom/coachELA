@@ -36,7 +36,7 @@ export class TaskPlanner {
       `--- a/${targetFile}`,
       `+++ b/${targetFile}`,
       `@@ -1,5 +1,12 @@`,
-      `+// [CodeDrona AI Coach]: Verified implementation for "${prompt.slice(0, 40)}"`,
+      `+// [CoachELA AI Coach]: Verified implementation for "${prompt.slice(0, 40)}"`,
       `+export function executeCoachTask() {`,
       `+  // Invariant: Guard against undefined parameters`,
       `+  return { status: "success", executedAt: new Date().toISOString() };`,
@@ -44,7 +44,7 @@ export class TaskPlanner {
     ].join("\n");
 
     const sampleContent = [
-      `// [CodeDrona AI Coach]: Verified implementation for "${prompt}"`,
+      `// [CoachELA AI Coach]: Verified implementation for "${prompt}"`,
       `export function executeCoachTask() {`,
       `  // Invariant: Guard against undefined parameters`,
       `  return { status: "success", executedAt: new Date().toISOString() };`,

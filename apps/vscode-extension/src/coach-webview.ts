@@ -189,7 +189,7 @@ export class CoachWebviewProvider implements vscode.WebviewViewProvider {
           });
 
           vscode.window.showInformationMessage(
-            `CodeDrona: Block applied and Knowledge Anchor created for ${block.targetFile}.`
+            `CoachELA: Block applied and Knowledge Anchor created for ${block.targetFile}.`
           );
           break;
         }
@@ -206,7 +206,7 @@ export class CoachWebviewProvider implements vscode.WebviewViewProvider {
                 state: "Diff rejected by user. You can refine your prompt or start a new task.",
               },
             });
-            vscode.window.showInformationMessage("CodeDrona: Diff rejected. Workspace unchanged.");
+            vscode.window.showInformationMessage("CoachELA: Diff rejected. Workspace unchanged.");
           }
           break;
         }
@@ -222,7 +222,7 @@ export class CoachWebviewProvider implements vscode.WebviewViewProvider {
               },
             });
             vscode.window.showInformationMessage(
-              `CodeDrona: Successfully reverted change "${reverted.summary}".`
+              `CoachELA: Successfully reverted change "${reverted.summary}".`
             );
           } else {
             this._postMessage({
@@ -237,7 +237,7 @@ export class CoachWebviewProvider implements vscode.WebviewViewProvider {
           await this._secretManager.setApiKey(action.payload.provider, action.payload.apiKey);
           await this._sendSettingsStatus();
           vscode.window.showInformationMessage(
-            `CodeDrona: API Key saved for provider "${action.payload.provider}".`
+            `CoachELA: API Key saved for provider "${action.payload.provider}".`
           );
           break;
         }
@@ -250,7 +250,7 @@ export class CoachWebviewProvider implements vscode.WebviewViewProvider {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       this._postMessage({ type: "error", payload: { message: msg } });
-      vscode.window.showErrorMessage(`CodeDrona: ${msg}`);
+      vscode.window.showErrorMessage(`CoachELA: ${msg}`);
     }
   }
 
