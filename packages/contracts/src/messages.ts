@@ -29,12 +29,12 @@ export const CoachCommands = {
 } as const;
 export type CoachCommand = (typeof CoachCommands)[keyof typeof CoachCommands];
 
+import type { GuidedAction, GuidedSessionView, RevealMode } from "./guided.js";
+
 // Webview -> Extension Host action types
 export type WebviewAction =
-  | { type: "task.start"; payload: { prompt: string; fileUri?: string; selection?: string } }
-  | { type: "plan.approve"; payload: { taskId: string } }
-  | { type: "diff.approve"; payload: { taskId: string; blockId: string } }
-  | { type: "diff.reject"; payload: { taskId: string; blockId: string; reason?: string } }
+  | { type: "task.start"; payload: { prompt: string; mode?: RevealMode } }
+  | { type: "guided.action"; payload: { sessionId: string; action: GuidedAction } }
   | { type: "change.undo"; payload: { changeId: string } }
   | { type: "secrets.saveKey"; payload: { provider: string; apiKey: string } }
   | { type: "settings.request"; payload?: Record<string, unknown> }
@@ -49,30 +49,12 @@ export type WebviewAction =
 
 // Extension Host -> Webview notification types
 export type HostNotification =
+  | { type: "guided.session"; payload: { view: GuidedSessionView } }
+  | { type: "guided.progress"; payload: { stage: string } }
   | {
       type: "state.updated";
       payload: {
-        taskId?: string;
         state: string;
-        plan?: Array<{ id: string; title: string; status: "pending" | "ready" | "applied" | "rejected" }>;
-        activeBlockId?: string;
-      };
-    }
-  | {
-      type: "diff.preview";
-      payload: {
-        taskId: string;
-        blockId: string;
-        files: string[];
-        diff: string;
-        summary: string;
-        whyStack: {
-          what: string;
-          why: string;
-          whyHere: string;
-          whyNot: string;
-          whatBreaks: string;
-        };
       };
     }
   | {

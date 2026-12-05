@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
+    "@codedrona/ast-engine": "workspace:*",
     "@codedrona/contracts": "workspace:*",
     "@codedrona/explainability": "workspace:*",
     "zod": "^3.24.2"

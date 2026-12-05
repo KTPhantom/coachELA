@@ -60,6 +60,9 @@ importers:
       '@anthropic-ai/sdk':
         specifier: ^1.17.0
         version: 1.17.0(zod@3.25.76)
+      '@codedrona/ast-engine':
+        specifier: workspace:*
+        version: link:../ast-engine
       '@codedrona/contracts':
         specifier: workspace:*
         version: link:../contracts

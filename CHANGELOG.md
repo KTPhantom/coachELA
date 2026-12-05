@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Guided reveal, rollout R1** ([06-guided-reveal-spec.md](06-guided-reveal-spec.md)) — `GuidedRevealEngine` generates the complete solution up front (`SolutionAgent`), splits it into pieces by enclosing symbol with import-aware ordering and a coverage check (`guided/decomposer.ts`, `guided/hunks.ts`), explains, validates, and reviews every piece, and writes one multiple-choice prediction question per piece in Teach mode (`QuestionAgent`, with a check that rejects questions quoting the hidden code). Staged code lives only in the in-memory `StagingVault`, which exposes a piece's diff only at reveal level L4. The deterministic reveal policy uses L0 (ask), L1 (hint), and L4 (reveal); every piece reaches L4 within two actions. Apply writes one piece through `DiffManager`, preserves the file's line endings, and marks the session stale instead of overwriting files changed since generation.
+- Coach sidebar rewritten for guided sessions: Teach/Fast mode, piece list, question, hint, Show me, Skip question, reveal with Why Stack, risks, and verification, Apply, Abandon, completion summary, undo.
+- Setting `coachela.revealMode` (`teach` | `fast`, default `teach`).
+- `diffLines`, `changedLineRange`, and context-line hunks in `buildUnifiedDiff`.
+- `tests/m8-guided-reveal.test.ts` (19 tests) covering hunks, decomposition, reveal policy, leak checks, and the engine end to end with a fake host.
 - **Claude provider** — `AnthropicProvider` (`packages/agent-runtime/src/anthropic-provider.ts`) built on the official `@anthropic-ai/sdk`: streams responses, constrains output with `output_config.format` JSON schemas, enables server-side refusal `fallbacks`, and reports real token usage. Default model `claude-opus-5-5`.
 - **OpenRouter provider** — `OpenRouterProvider` (`packages/agent-runtime/src/openrouter-provider.ts`) calls OpenRouter's chat-completions API with `fetch` (no new dependency). Sends strict `response_format.json_schema`, `provider.require_parameters` for schema requests, and `provider.data_collection: "deny"`; raises errors reported in HTTP 200 bodies, truncation, refusals, and content filtering. Default model `anthropic/claude-opus-5.5`.
 - **Real code generation** — `CodeAgent` asks the live provider for the complete new file content and assumptions as schema-validated JSON; files over 200,000 characters are refused instead of truncated.
@@ -21,12 +26,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - MIT license files at the repository and VS Code extension package roots.
 
 ### Changed
-- The extension builds the orchestrator per task from the configured provider and no longer silently uses the mock; with no API key it offers to set one or switch to offline mock mode.
-- Extension task runs use a 250,000-token / 30-minute budget, since the budget timer also runs during plan and diff approvals.
+- Coach sidebar tasks and **CoachELA: Start New Task** now run guided sessions instead of the orchestrator's plan/diff approval dialogs. `OrchestratorEngine` remains in `agent-runtime` for the evaluator and tests.
+- The extension resolves the configured provider per task and no longer silently uses the mock; with no API key it offers to set one or switch to offline mock mode.
+- Guided sessions prepared by the extension use a 400,000-token / 60-call / 30-minute budget, since every piece is explained (and questioned in Teach mode) up front.
 - `LLMRequest` drops `temperature` (rejected by current Claude models) and adds `system` and `jsonSchema`; `LLMProviderGateway` adds `isLive`.
 - README release gates 3 and 5 are marked as not yet measured on real model output.
 - VSIX packaging now includes only the extension bundle, manifest, and license; repository and license metadata are declared.
 - Updated remaining user-facing product labels and README command names to CoachELA.
+
+### Removed
+- The M1 `TaskPlanner` (`apps/vscode-extension/src/planner.ts`) and its test; the sidebar no longer has a separate planner path.
+- Unused webview messages `diff.approve`, `diff.reject`, `plan.approve`, and `diff.preview`, and the extension's orchestrator approval and `pnpm test` verification helpers.
 
 ---
 

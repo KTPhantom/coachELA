@@ -130,6 +130,16 @@
           "type": "string",
           "default": "anthropic/claude-opus-5.5",
           "markdownDescription": "OpenRouter model ID used when `coachela.provider` is `openrouter`. Pick a model that supports structured outputs (see openrouter.ai/models)."
+        },
+        "coachela.revealMode": {
+          "type": "string",
+          "enum": ["teach", "fast"],
+          "enumDescriptions": [
+            "Ask a prediction question before revealing each piece of code.",
+            "Reveal each piece with its explanation, without questions."
+          ],
+          "default": "teach",
+          "markdownDescription": "Default mode for guided sessions. You can also pick the mode in the Coach sidebar."
         }
       }
     }
