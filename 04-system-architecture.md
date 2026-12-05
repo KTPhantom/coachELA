@@ -53,6 +53,8 @@ flowchart TB
 
 ## 4. Generated-code workflow
 
+> Current implementation. The planned replacement (full-solution generation, Staging Vault, and per-piece reveal loop) is specified in `06-guided-reveal-spec.md` §6 and §12.
+
 ```mermaid
 sequenceDiagram
   actor User
