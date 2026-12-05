@@ -6,7 +6,7 @@ import type {
 } from "@codedrona/contracts";
 import { createDefaultBudget, isBudgetExceeded, AgentName } from "@codedrona/contracts";
 import { ContractValidator } from "@codedrona/explainability";
-import { MockLLMProvider } from "./provider.js";
+import { MockLLMProvider, type LLMProviderGateway } from "./provider.js";
 import { PolicyManager } from "./policy.js";
 import { IntentAgent, type NormalizedIntent } from "./agents/intent-agent.js";
 import { RepositoryAnalystAgent, type WorkspaceContext, type ContextPack } from "./agents/repository-analyst-agent.js";
@@ -157,14 +157,14 @@ export class OrchestratorEngine {
   constructor(
     private readonly _policy: PolicyManager = new PolicyManager(),
     private readonly _checkpointHandler: CheckpointHandler = async () => false,
-    private readonly _hooks: OrchestratorHooks = {}
+    private readonly _hooks: OrchestratorHooks = {},
+    provider: LLMProviderGateway = new MockLLMProvider("Generated implementation stub")
   ) {
-    const provider = new MockLLMProvider("Generated implementation stub");
     this._intent       = new IntentAgent(provider);
     this._analyst      = new RepositoryAnalystAgent();
     this._planner      = new PlannerAgent();
     this._code         = new CodeAgent(provider);
-    this._explainer    = new ExplainabilityAgent();
+    this._explainer    = new ExplainabilityAgent(provider);
     this._reviewer     = new ReviewerAgent();
     this._tutor        = new TutorAgent();
     this._privacyGuard = new PrivacyGuardAgent();
@@ -289,6 +289,7 @@ export class OrchestratorEngine {
       const codeResult = await this._code.run(
         {
           block: firstBlock,
+          userRequest: params.rawPrompt,
           existingContent: this._safeCodeContext(
             firstBlock.description,
             params.workspaceContext.files.get(firstBlock.targetFile) ?? ""
@@ -317,6 +318,7 @@ export class OrchestratorEngine {
             patch: result.patch,
             contextPack: result.contextPack,
             taskId,
+            previousErrors: validationErrors,
           },
           ctx
         );
@@ -437,8 +439,7 @@ export class OrchestratorEngine {
 
   private _chargeCall(budget: TaskBudget, result: AgentResult<unknown>): void {
     budget.usedCalls += 1;
-    // Estimate token usage — real providers return tokensUsed in LLMResponse
-    budget.usedTokens += 50;
+    budget.usedTokens += result.trace.tokensUsed ?? 0;
   }
 
   private _safeCodeContext(description: string, existingContent: string): string {

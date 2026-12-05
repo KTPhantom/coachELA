@@ -52,6 +52,8 @@ Agents cannot invoke tools outside their declared capability set. Tool calls are
 
 ## 5. Primary workflow: build and teach
 
+> Current implementation. `06-guided-reveal-spec.md` §12 describes the planned agent changes: Solution Agent, Decomposer, Question Agent, Answer Grader, and the deterministic Reveal Policy.
+
 ```mermaid
 flowchart TD
   O[Orchestrator] --> I[Intent Agent]

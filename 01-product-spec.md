@@ -45,6 +45,8 @@ The resulting “grey area” appears during debugging, code review, interviews,
 7. User predicts a behavior, edits a safe sandbox, runs a test, or answers a question.
 8. Coach updates learning state and records unresolved uncertainty.
 
+> **Planned change:** `06-guided-reveal-spec.md` replaces steps 3–7 with a guided reveal: the coach generates the complete solution first, keeps it hidden, and releases it piece by piece, asking a question before each piece and adapting the help it gives to the answer.
+
 ## 6. Knowledge Anchor
 
 An anchor is a durable, expandable explanation attached to a symbol, range, file, API, test, or architecture edge.
@@ -131,3 +133,60 @@ Fully autonomous production deployment, replacing a formal code review, grading 
 - **Overwhelming UX:** progressive disclosure and one meaningful question per block.
 - **Model hallucination:** AST/test evidence, typed contracts, and explicit uncertainty.
 - **Privacy concerns:** local-first mode, redaction, provider controls, and audit log.
+- **Adoption friction:** free start without an API key, cost shown before model calls, and a Fast mode for experienced developers (see §13).
+
+## 13. Adoption and distribution
+
+Goal: anyone in the target personas can install CoachELA in any VS Code–based editor and complete a first learning session within 2 minutes, without paying or creating an account.
+
+### 13.1 Principles
+
+1. **Free to start.** A first session must not require an API key, a sign-up, or payment.
+2. **Never in the way.** Experienced developers must be able to get code at normal speed; the coaching must be skippable at every step (`06-guided-reveal-spec.md` §8).
+3. **Available where developers already are.** Every VS Code–based editor, not only VS Code.
+4. **Trust is visible.** Local-first by default, open source, plain-language privacy, no telemetry without opt-in.
+5. **Complements, not replaces.** Positioned for use alongside existing IDE agents, for when the user wants to understand what is being built.
+
+### 13.2 Default configuration
+
+| Setting | Default | Rationale |
+|---|---|---|
+| `coachela.provider` | `auto` | Uses the editor's built-in language model (`vscode.lm`, e.g. GitHub Copilot, including its free tier) when available; otherwise asks for an Anthropic or OpenRouter key; offline mock remains available for demos. |
+| `coachela.revealMode` | `balanced` | Questions only where the user lacks mastery; Fast is one click away and remembered per workspace. |
+| Default model | **Decision pending** | Most capable model (higher quality, higher cost) vs. a cheaper model (wider reach). Decide from an evaluation on the fixture projects comparing correctness, Why Stack validity, question quality, latency, and cost per session. |
+| `coachela.explanationLanguage` | follows VS Code display language | Explanations, questions, and feedback in the user's language; code and identifiers unchanged. |
+| Telemetry | off | Opt-in only (already `telemetryOptIn: false`). |
+| First run | sample-project walkthrough | Opens the TypeScript calculator fixture and starts a Teach-mode session. |
+
+### 13.3 Requirements
+
+**P0 — before public launch**
+- `auto` provider selection and a `vscode.lm` provider (`06-guided-reveal-spec.md` §14).
+- Estimated cost shown before each session when a paid provider is used (`02-technical-specifications.md` §9).
+- Visible progress while the model generates; first question within 60 s on fixture projects.
+- First-run sample-project walkthrough.
+- Published to both the **VS Code Marketplace** and **Open VSX** (used by VS Code–based editors such as Cursor, Windsurf, and VSCodium); confirm which marketplace each target editor uses before launch.
+- Sidebar works fully in editors without the chat or language-model APIs.
+- Credibility fixes: consistent package names and repository URLs, README with a short demo recording of the ask → hint → reveal loop, one-page privacy statement.
+
+**P1**
+- `coachela.explanationLanguage` setting.
+- Tree-sitter parsing with Java and C/C++ support in addition to TypeScript/JavaScript and Python.
+- Instructor export of learning progress and question attempts, without source code (§7 P1).
+- Shareable session recap (concepts learned, misconceptions corrected), generated locally; the user decides whether to share it.
+
+**Explicitly avoided**
+- Streaks, points, or leaderboards that reward activity over understanding.
+- Any account, sign-up, or hosted service required for core use.
+
+### 13.4 Adoption metrics
+
+| Metric | Initial target |
+|---|---:|
+| Installs that complete a first session | ≥ 50% |
+| Median time from install to first question | ≤ 2 minutes |
+| First sessions started without an API key | tracked (validates the free-start path) |
+| Users active again within 7 days of first session | ≥ 30% |
+| Uninstalls within 24 hours of install | ≤ 20% |
+
+Metrics come only from users who opted in to telemetry, plus marketplace install and uninstall counts.

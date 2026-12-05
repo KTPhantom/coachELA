@@ -69,6 +69,20 @@ Build vertically: first establish a safe, useful single-block loop, then add gra
 
 **Exit:** beta checklist passes, crash-free smoke tests pass, and pilot users complete comprehension tasks.
 
+### M7 — Guided reveal (planned)
+
+- Implement `06-guided-reveal-spec.md` in rollout steps R1–R4 (§19).
+
+**Exit:** spec §17 acceptance criteria pass on the fixture projects.
+
+### M8 — Public launch (planned)
+
+- Implement `01-product-spec.md` §13.3 P0: `auto` provider with `vscode.lm`, cost estimate, first-run walkthrough, credibility fixes.
+- Run the default-model evaluation (§13.2) and record the decision.
+- Publish to the VS Code Marketplace and Open VSX.
+
+**Exit:** a new user in VS Code and in one Open VSX editor completes a first session in ≤ 2 minutes without an API key (VS Code) or with one (other editors).
+
 ## Work breakdown by stream
 
 | Stream | Main tasks |

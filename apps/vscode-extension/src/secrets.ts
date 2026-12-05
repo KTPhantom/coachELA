@@ -18,7 +18,7 @@ export class SecretManager {
   }
 
   public async getConfiguredProviders(): Promise<string[]> {
-    const known = ["openai", "anthropic", "gemini", "local"];
+    const known = ["anthropic", "openrouter", "openai", "gemini", "local"];
     const configured: string[] = [];
     for (const p of known) {
       const key = await this.getApiKey(p);
