@@ -20,7 +20,8 @@
   "activationEvents": [
     "onCommand:coach.startTask",
     "onCommand:coach.explainSelection",
-    "onView:coachela.coachView"
+    "onView:coachela.coachView",
+    "onCommand:coach.setApiKey"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -60,6 +61,14 @@
       {
         "command": "coach.debugError",
         "title": "CoachELA: Debug Error with Hypotheses"
+      },
+      {
+        "command": "coach.setApiKey",
+        "title": "CoachELA: Set API Key"
+      },
+      {
+        "command": "coach.clearApiKey",
+        "title": "CoachELA: Clear API Key"
       }
     ],
     "viewsContainers": {
@@ -93,6 +102,36 @@
           "name": "Knowledge Anchors"
         }
       ]
+    },
+    "configuration": {
+      "title": "CoachELA",
+      "properties": {
+        "coachela.provider": {
+          "type": "string",
+          "enum": [
+            "anthropic",
+            "openrouter",
+            "mock"
+          ],
+          "default": "anthropic",
+          "enumDescriptions": [
+            "Generate code and explanations with Claude via the Anthropic API (requires an Anthropic API key).",
+            "Generate with any model on OpenRouter (requires an OpenRouter API key). Prompts and code also pass through OpenRouter.",
+            "Offline deterministic placeholder output, for demos and testing without a model."
+          ],
+          "description": "Model provider used for code generation and explanations."
+        },
+        "coachela.model": {
+          "type": "string",
+          "default": "claude-opus-5-5",
+          "description": "Claude model ID used when coachela.provider is \"anthropic\"."
+        },
+        "coachela.openrouterModel": {
+          "type": "string",
+          "default": "anthropic/claude-opus-5.5",
+          "markdownDescription": "OpenRouter model ID used when `coachela.provider` is `openrouter`. Pick a model that supports structured outputs (see openrouter.ai/models)."
+        }
+      }
     }
   },
   "scripts": {

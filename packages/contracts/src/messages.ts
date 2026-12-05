@@ -24,6 +24,8 @@ export const CoachCommands = {
   REVERT_CHANGE: "coach.revertChange",
   RUN_SANDBOX: "coach.runSandbox",
   DEBUG_ERROR: "coach.debugError",
+  SET_API_KEY: "coach.setApiKey",
+  CLEAR_API_KEY: "coach.clearApiKey",
 } as const;
 export type CoachCommand = (typeof CoachCommands)[keyof typeof CoachCommands];
 

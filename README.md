@@ -22,8 +22,8 @@ CoachELA is a VS Code extension that builds software with you while keeping crit
 │    ├─ DebugWorkflowService (error → hypothesis mapping)             │
 │    └─ LocalStoreRepository (in-memory, JSON export/delete)          │
 └─────────────────────────────────────────────────────────────────────┘
-       ↓ provider-neutral gateway
-  MockLLMProvider / OpenAI / Anthropic / Gemini / Local
+       ↓ provider-neutral gateway (LLMProviderGateway)
+  AnthropicProvider (Claude, default) │ OpenRouterProvider (any OpenRouter model) │ MockLLMProvider (offline)
 ```
 
 ---
@@ -70,6 +70,19 @@ pnpm test
 1. Open the repo in VS Code.
 2. Press **F5** — VS Code launches an Extension Development Host with CoachELA loaded.
 3. Open the **CoachELA** sidebar (mortarboard icon in the activity bar).
+4. Run **CoachELA: Set API Key** for the selected provider (stored in VS Code SecretStorage; the `ANTHROPIC_API_KEY` or `OPENROUTER_API_KEY` environment variable is also read as a fallback).
+
+### Model provider settings
+
+| Setting | Default | Description |
+|---|---|---|
+| `coachela.provider` | `anthropic` | `anthropic` uses Claude through the Anthropic API. `openrouter` uses any model on OpenRouter. `mock` returns deterministic placeholder output for offline demos and tests. |
+| `coachela.model` | `claude-opus-5-5` | Claude model ID used when the provider is `anthropic`. |
+| `coachela.openrouterModel` | `anthropic/claude-opus-5.5` | OpenRouter model ID used when the provider is `openrouter`. Choose a model that supports structured outputs. |
+
+**OpenRouter notes:** requests ask for strict JSON-schema output and set `provider.require_parameters`, so OpenRouter only routes to endpoints that honour the schema, and `provider.data_collection: "deny"`, so it skips endpoints that store or train on prompts. Your prompts and code still pass through OpenRouter as well as the model's provider. Anthropic-only features (refusal fallbacks, `effort`) are not used on this path.
+
+With the Anthropic provider, the CodeAgent returns the complete new file as schema-constrained JSON, and the approval view shows a full-file diff. The ExplainabilityAgent writes the Why Stack from the diff and context only; if the `ContractValidator` rejects it, the validator errors are sent back to the model on the retry (up to 2 retries). Requests that Claude declines are re-run on a fallback model via server-side `fallbacks`; a task that still cannot complete stops at `NeedsAttention` with the reason. Task budgets now count real token usage.
 
 ### Package a VSIX
 
@@ -93,6 +106,8 @@ pnpm package
 | `CoachELA: Export Learning Data` | Dump mastery / concept state to the output channel |
 | `CoachELA: Run Sandbox What-If Experiment` | Apply + test + auto-revert a proposed change |
 | `CoachELA: Debug Error with Hypotheses` | Map the active diagnostic to ranked hypotheses |
+| `CoachELA: Set API Key` | Store the API key for the selected provider in SecretStorage |
+| `CoachELA: Clear API Key` | Remove the stored key for the selected provider |
 
 ---
 
@@ -185,9 +200,9 @@ Runtime flags are controlled via `FeatureFlags` in `@codedrona/agent-runtime`:
 |---|---|---|
 | 1 | No critical security findings | ✅ PrivacyGuard + PromptInjectionDefense active |
 | 2 | No unapproved file mutation in tests | ✅ DiffManager gate + HumanCheckpoint |
-| 3 | ≥ 95 % valid contracts on eval set | ✅ 95.2 % (21-case golden set) |
+| 3 | ≥ 95 % valid contracts on eval set | ⚠️ 95.2 % on a 21-case synthetic golden set (template variants); not yet measured on real Claude output |
 | 4 | ≥ 90 % anchor range resolution | ✅ DriftDetector exact/shifted/stale |
-| 5 | Median small-task latency < target | ✅ MockProvider < 10 ms; guard warns on slow activation |
+| 5 | Median small-task latency < target | ⚠️ Not yet measured with the Claude provider; guard warns on slow activation |
 | 6 | Export and deletion verified | ✅ `storeSummary()` post-delete returns zeros |
 
 ---

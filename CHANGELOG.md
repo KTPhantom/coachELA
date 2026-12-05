@@ -10,9 +10,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Claude provider** — `AnthropicProvider` (`packages/agent-runtime/src/anthropic-provider.ts`) built on the official `@anthropic-ai/sdk`: streams responses, constrains output with `output_config.format` JSON schemas, enables server-side refusal `fallbacks`, and reports real token usage. Default model `claude-opus-5-5`.
+- **OpenRouter provider** — `OpenRouterProvider` (`packages/agent-runtime/src/openrouter-provider.ts`) calls OpenRouter's chat-completions API with `fetch` (no new dependency). Sends strict `response_format.json_schema`, `provider.require_parameters` for schema requests, and `provider.data_collection: "deny"`; raises errors reported in HTTP 200 bodies, truncation, refusals, and content filtering. Default model `anthropic/claude-opus-5.5`.
+- **Real code generation** — `CodeAgent` asks the live provider for the complete new file content and assumptions as schema-validated JSON; files over 200,000 characters are refused instead of truncated.
+- **Model-written Why Stack** — `ExplainabilityAgent` generates the Why Stack, concepts, risks, verification steps, and uncertainty from the diff and context pack only; task metadata and evidence references stay deterministic. Validator errors from a rejected attempt are fed into the retry prompt.
+- **Full-file unified diff** (`buildUnifiedDiff`) for the approval view, replacing the 5-line preview.
+- Settings `coachela.provider` (`anthropic` | `openrouter` | `mock`), `coachela.model`, and `coachela.openrouterModel`; commands `CoachELA: Set API Key` and `CoachELA: Clear API Key`, which act on the selected provider (`OPENROUTER_API_KEY` is read as a fallback for OpenRouter).
+- `AgentResultTrace.tokensUsed`; the orchestrator charges real token usage against the task budget instead of a fixed estimate.
+- `tests/m7-real-provider.test.ts` (23 tests) covering both providers, live agents, retry feedback, and diffing with a fake client.
 - MIT license files at the repository and VS Code extension package roots.
 
 ### Changed
+- The extension builds the orchestrator per task from the configured provider and no longer silently uses the mock; with no API key it offers to set one or switch to offline mock mode.
+- Extension task runs use a 250,000-token / 30-minute budget, since the budget timer also runs during plan and diff approvals.
+- `LLMRequest` drops `temperature` (rejected by current Claude models) and adds `system` and `jsonSchema`; `LLMProviderGateway` adds `isLive`.
+- README release gates 3 and 5 are marked as not yet measured on real model output.
 - VSIX packaging now includes only the extension bundle, manifest, and license; repository and license metadata are declared.
 - Updated remaining user-facing product labels and README command names to CoachELA.
 

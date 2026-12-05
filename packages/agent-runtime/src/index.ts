@@ -1,4 +1,7 @@
 export * from "./provider.js";
+export * from "./anthropic-provider.js";
+export * from "./openrouter-provider.js";
+export * from "./diff.js";
 export * from "./policy.js";
 export * from "./orchestrator.js";
 export * from "./evaluator.js";

@@ -26,6 +26,8 @@ export const AgentResultTraceSchema = z.object({
   agent: z.string(),
   durationMs: z.number().nonnegative(),
   model: z.string().optional(),
+  /** Total model tokens consumed by this agent step, when a model was called. */
+  tokensUsed: z.number().nonnegative().optional(),
 });
 export type AgentResultTrace = z.infer<typeof AgentResultTraceSchema>;
 

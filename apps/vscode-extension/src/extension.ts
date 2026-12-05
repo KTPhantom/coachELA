@@ -4,7 +4,16 @@ import * as path from "node:path";
 import { CoachCommands } from "@codedrona/contracts";
 import type { HumanCheckpoint } from "@codedrona/contracts";
 import { ActivationGuard } from "./activation-guard.js";
-import { OrchestratorEngine } from "@codedrona/agent-runtime";
+import {
+  AnthropicProvider,
+  DEFAULT_ANTHROPIC_MODEL,
+  DEFAULT_OPENROUTER_MODEL,
+  MockLLMProvider,
+  OpenRouterProvider,
+  OrchestratorEngine,
+  type LLMProviderGateway,
+  type OrchestratorHooks,
+} from "@codedrona/agent-runtime";
 import { AnchorManager, LearningStateEngine, PredictionEngine } from "@codedrona/knowledge-engine";
 import { DiffManager } from "./diff-manager.js";
 import { SecretManager } from "./secrets.js";
@@ -34,56 +43,64 @@ export function activate(context: vscode.ExtensionContext): void {
   // ── M4 services ────────────────────────────────────────────────────────────
   const sandboxManager = new SandboxManager(diffManager);
   const debugWorkflow = new DebugWorkflowService(anchorManager);
-  const orchestrator = new OrchestratorEngine(
-    undefined,
-    async (checkpoint) => requestTaskCheckpoint(checkpoint),
-    {
-      applyPatch: async (patch, contract) => {
-        const change = await diffManager.applyBlockChange({
-          taskId: contract.taskId,
+  const orchestratorHooks: OrchestratorHooks = {
+    applyPatch: async (patch, contract) => {
+      const change = await diffManager.applyBlockChange({
+        taskId: contract.taskId,
+        blockId: contract.blockId,
+        fileRelativePath: patch.targetFile,
+        newContent: patch.newContent,
+        summary: contract.change.summary,
+      });
+      try {
+        const lastLine = Math.max(0, patch.newContent.split("\n").length - 1);
+        anchorManager.createAnchor({
+          id: `anchor-${change.changeId}`,
+          workspaceId: contract.change.files.length > 0
+            ? vscode.workspace.workspaceFolders?.[0]?.uri.toString() ?? "default-workspace"
+            : "default-workspace",
           blockId: contract.blockId,
-          fileRelativePath: patch.targetFile,
-          newContent: patch.newContent,
-          summary: contract.change.summary,
+          source: {
+            uri: patch.targetFile,
+            start: { line: 0, character: 0 },
+            end: { line: lastLine, character: 0 },
+          },
+          content: contract,
         });
-        try {
-          const lastLine = Math.max(0, patch.newContent.split("\n").length - 1);
-          anchorManager.createAnchor({
-            id: `anchor-${change.changeId}`,
-            workspaceId: contract.change.files.length > 0
-              ? vscode.workspace.workspaceFolders?.[0]?.uri.toString() ?? "default-workspace"
-              : "default-workspace",
-            blockId: contract.blockId,
-            source: {
-              uri: patch.targetFile,
-              start: { line: 0, character: 0 },
-              end: { line: lastLine, character: 0 },
-            },
-            content: contract,
+        for (const concept of contract.concepts) {
+          learningEngine.recordEvent({
+            id: `evt-applied-${change.changeId}-${concept.id}`,
+            workspaceId: vscode.workspace.workspaceFolders?.[0]?.uri.toString() ?? "default-workspace",
+            userId: "default-user",
+            conceptId: concept.id,
+            kind: "modified",
+            payload: { blockId: contract.blockId, changeId: change.changeId },
+            timestamp: new Date().toISOString(),
           });
-          for (const concept of contract.concepts) {
-            learningEngine.recordEvent({
-              id: `evt-applied-${change.changeId}-${concept.id}`,
-              workspaceId: vscode.workspace.workspaceFolders?.[0]?.uri.toString() ?? "default-workspace",
-              userId: "default-user",
-              conceptId: concept.id,
-              kind: "modified",
-              payload: { blockId: contract.blockId, changeId: change.changeId },
-              timestamp: new Date().toISOString(),
-            });
-          }
-          anchorExplorer.refresh();
-          decorationManager.updateDecorations(vscode.window.activeTextEditor);
-          learningDashboard.triggerPrediction(contract);
-        } catch (error) {
-          await diffManager.revertChange(change.changeId);
-          throw error;
         }
-        return { applied: true, changeId: change.changeId, summary: change.summary };
-      },
-      verifyPatch: async (_patch, contract) => runWorkspaceVerification(contract.change.summary),
-    }
-  );
+        anchorExplorer.refresh();
+        decorationManager.updateDecorations(vscode.window.activeTextEditor);
+        learningDashboard.triggerPrediction(contract);
+      } catch (error) {
+        await diffManager.revertChange(change.changeId);
+        throw error;
+      }
+      return { applied: true, changeId: change.changeId, summary: change.summary };
+    },
+    verifyPatch: async (_patch, contract) => runWorkspaceVerification(contract.change.summary),
+  };
+
+  /** Builds an orchestrator for one task, or returns undefined if no usable provider is configured. */
+  const createOrchestrator = async (): Promise<OrchestratorEngine | undefined> => {
+    const provider = await resolveProvider(secretManager);
+    if (!provider) return undefined;
+    return new OrchestratorEngine(
+      undefined,
+      async (checkpoint) => requestTaskCheckpoint(checkpoint, provider),
+      orchestratorHooks,
+      provider
+    );
+  };
 
   // ── Webview providers ──────────────────────────────────────────────────────
   const learningDashboard = new LearningDashboardProvider(
@@ -179,7 +196,7 @@ export function activate(context: vscode.ExtensionContext): void {
     },
     learningDashboard,
     learningEngine,
-    async (prompt) => runCoachTask(prompt, orchestrator)
+    async (prompt) => runCoachTask(prompt, createOrchestrator)
   );
 
   context.subscriptions.push(
@@ -200,10 +217,29 @@ export function activate(context: vscode.ExtensionContext): void {
         placeHolder: "e.g., Add token refresh logic to authentication service",
       });
       if (input) {
-        await runCoachTask(input, orchestrator);
+        await runCoachTask(input, createOrchestrator);
       }
     }),
 
+    vscode.commands.registerCommand(CoachCommands.SET_API_KEY, async () => {
+      const provider = await pickKeyProvider("Which provider's API key do you want to set?");
+      if (!provider) return;
+      const key = await vscode.window.showInputBox({
+        prompt: `Enter your ${KEY_PROVIDERS[provider].label} API key. It is stored in VS Code SecretStorage, not in settings.`,
+        password: true,
+        ignoreFocusOut: true,
+      });
+      if (key && key.trim()) {
+        await secretManager.setApiKey(provider, key);
+        vscode.window.showInformationMessage(`CoachELA: ${KEY_PROVIDERS[provider].label} API key saved.`);
+      }
+    }),
+    vscode.commands.registerCommand(CoachCommands.CLEAR_API_KEY, async () => {
+      const provider = await pickKeyProvider("Which provider's API key do you want to remove?");
+      if (!provider) return;
+      await secretManager.deleteApiKey(provider);
+      vscode.window.showInformationMessage(`CoachELA: ${KEY_PROVIDERS[provider].label} API key removed.`);
+    }),
     vscode.commands.registerCommand(CoachCommands.EXPLAIN_SELECTION, () => {
       const editor = vscode.window.activeTextEditor;
       if (!editor || editor.selection.isEmpty) {
@@ -364,8 +400,67 @@ export function deactivate(): void {
   // Cleanup handled by context.subscriptions
 }
 
-async function requestTaskCheckpoint(checkpoint: HumanCheckpoint): Promise<boolean> {
-  let detail = `Prototype mode: the configured runtime currently uses MockLLMProvider. Generated code is a deterministic placeholder, not a production implementation.\n\n${checkpoint.description}`;
+/**
+ * Resolves the model provider from settings. Returns undefined (after telling
+ * the user how to fix it) when the configured provider cannot be used; it
+ * never silently falls back to the offline mock.
+ */
+const KEY_PROVIDERS = {
+  anthropic: { label: "Anthropic", envVar: "ANTHROPIC_API_KEY" },
+  openrouter: { label: "OpenRouter", envVar: "OPENROUTER_API_KEY" },
+} as const;
+type KeyProvider = keyof typeof KEY_PROVIDERS;
+
+/** Uses the configured provider; asks only when the offline mock is selected. */
+async function pickKeyProvider(placeHolder: string): Promise<KeyProvider | undefined> {
+  const configured = vscode.workspace.getConfiguration("coachela").get<string>("provider", "anthropic");
+  if (configured === "anthropic" || configured === "openrouter") return configured;
+  const pick = await vscode.window.showQuickPick(
+    (Object.keys(KEY_PROVIDERS) as KeyProvider[]).map((id) => ({ label: KEY_PROVIDERS[id].label, id })),
+    { placeHolder }
+  );
+  return pick?.id;
+}
+
+async function resolveProvider(secretManager: SecretManager): Promise<LLMProviderGateway | undefined> {
+  const config = vscode.workspace.getConfiguration("coachela");
+  const providerName = config.get<string>("provider", "anthropic");
+  if (providerName === "mock") {
+    return new MockLLMProvider("Generated implementation stub");
+  }
+  const keyProvider: KeyProvider = providerName === "openrouter" ? "openrouter" : "anthropic";
+  const { label, envVar } = KEY_PROVIDERS[keyProvider];
+
+  const apiKey = (await secretManager.getApiKey(keyProvider)) ?? process.env[envVar];
+  if (!apiKey) {
+    const choice = await vscode.window.showErrorMessage(
+      `CoachELA needs an ${label} API key to generate code.`,
+      "Set API Key",
+      "Use Offline Mock"
+    );
+    if (choice === "Set API Key") {
+      await vscode.commands.executeCommand(CoachCommands.SET_API_KEY);
+    } else if (choice === "Use Offline Mock") {
+      await config.update("provider", "mock", vscode.ConfigurationTarget.Global);
+    }
+    return undefined;
+  }
+  if (keyProvider === "openrouter") {
+    return new OpenRouterProvider({
+      apiKey,
+      model: config.get<string>("openrouterModel", DEFAULT_OPENROUTER_MODEL),
+    });
+  }
+  return new AnthropicProvider({
+    apiKey,
+    model: config.get<string>("model", DEFAULT_ANTHROPIC_MODEL),
+  });
+}
+
+async function requestTaskCheckpoint(checkpoint: HumanCheckpoint, provider: LLMProviderGateway): Promise<boolean> {
+  let detail = provider.isLive
+    ? `Model: ${provider.name}. Review carefully: generated code can be wrong.\n\n${checkpoint.description}`
+    : `Offline mock mode: generated code is a deterministic placeholder, not a real implementation. Set "coachela.provider" to "anthropic" or "openrouter" for real generation.\n\n${checkpoint.description}`;
   if (checkpoint.kind === "plan-approval") {
     const blocks = checkpoint.data?.blocks;
     if (Array.isArray(blocks)) {
@@ -390,9 +485,22 @@ async function requestTaskCheckpoint(checkpoint: HumanCheckpoint): Promise<boole
   return choice === "Approve";
 }
 
-async function runCoachTask(prompt: string, orchestrator: OrchestratorEngine): Promise<CoachTaskRunSummary> {
+async function runCoachTask(
+  prompt: string,
+  createOrchestrator: () => Promise<OrchestratorEngine | undefined>
+): Promise<CoachTaskRunSummary> {
+  const orchestrator = await createOrchestrator();
+  if (!orchestrator) {
+    return { taskId: "", finalState: "NeedsAttention", summary: "No model provider is configured.", applied: false };
+  }
   const workspaceContext = await WorkspaceContextReader.readAgentContext();
-  const result = await orchestrator.run({ rawPrompt: prompt, workspaceContext });
+  // Real model calls use far more than the unit-test default budget, and the
+  // timer also runs while the user reviews plan and diff approvals.
+  const result = await orchestrator.run({
+    rawPrompt: prompt,
+    workspaceContext,
+    budget: { maxTokens: 250_000, maxCalls: 20, timeoutMs: 30 * 60_000 },
+  });
   const reason = result.history.at(-1)?.metadata?.reason;
   const verification = result.verification?.summary;
   const summary = result.finalState === "Complete"
