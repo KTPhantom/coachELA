@@ -8,10 +8,9 @@ import {
   OpenRouterProvider,
   ProviderError,
   buildUnifiedDiff,
-  CodeAgent,
   ExplainabilityAgent,
   IntentAgent,
-  OrchestratorEngine,
+  GuidedRevealEngine,
   type LLMProviderGateway,
   type LLMRequest,
   type LLMResponse,
@@ -69,9 +68,23 @@ function anthropicMessage(overrides: Record<string, unknown> = {}): Record<strin
   };
 }
 
-const validCode = {
-  newContent: "export function divide(a: number, b: number): number {\n  if (b === 0) throw new Error(\"Division by zero\");\n  return a / b;\n}\n",
+/** Model output for the solution step: the fixed calc file. */
+const validSolution = {
+  files: [{
+    path: "src/calc.ts",
+    newContent: "export function divide(a: number, b: number): number {\n  if (b === 0) throw new Error(\"Division by zero\");\n  return a / b;\n}\n",
+  }],
   assumptions: ["Callers pass finite numbers"],
+};
+
+const calcWorkspace = () => ({
+  workspaceId: "ws-m7",
+  files: new Map([["src/calc.ts", "export function divide(a: number, b: number): number {\n  return a / b;\n}\n"]]),
+});
+
+const noopHooks = {
+  readFile: async () => undefined,
+  applyPiece: async () => ({ applied: true, summary: "Applied" }),
 };
 
 const validExplanation = {
@@ -86,15 +99,6 @@ const validExplanation = {
   risks: [{ severity: "low", description: "Existing callers may not catch the new Error", mitigation: "Search for divide() calls" }],
   verification: [{ kind: "test", instruction: "Run the calculator tests and add a case for divide(1, 0)" }],
   uncertainty: [],
-};
-
-const block = {
-  id: "block-calc",
-  title: "Add zero-division guard",
-  targetFile: "src/calc.ts",
-  description: "Add zero-division guard to divide",
-  dependsOn: [],
-  estimatedComplexity: "small" as const,
 };
 
 // ── AnthropicProvider ─────────────────────────────────────────────────────────
@@ -240,57 +244,18 @@ describe("M7 - OpenRouterProvider", () => {
       .rejects.toThrow(/Could not reach OpenRouter: fetch failed/);
   });
 
-  it("drives the full orchestrator pipeline", async () => {
-    const responses = [validCode, validExplanation];
+  it("drives a guided session through OpenRouter", async () => {
+    const responses = [validSolution, validExplanation];
     const fn = async () => new Response(JSON.stringify(completion({}, { content: JSON.stringify(responses.shift()) })), { status: 200 });
-    const engine = new OrchestratorEngine(
-      undefined,
-      async () => true,
-      {
-        applyPatch: async () => ({ applied: true, changeId: "c1", summary: "Applied" }),
-        verifyPatch: async () => ({ passed: true, summary: "Tests passed" }),
-      },
-      new OpenRouterProvider({ apiKey: "k" }, fn)
-    );
-    const result = await engine.run({
+    const engine = new GuidedRevealEngine(new OpenRouterProvider({ apiKey: "k" }, fn), noopHooks);
+    const result = await engine.prepare({
       rawPrompt: "Make divide in calc throw on zero",
-      workspaceContext: { workspaceId: "ws-m7", files: new Map([["src/calc.ts", "export function divide(a: number, b: number): number {\n  return a / b;\n}\n"]]) },
+      workspaceContext: calcWorkspace(),
+      mode: "fast",
       budget: { maxTokens: 100_000, maxCalls: 20, timeoutMs: 60_000 },
     });
-    expect(result.finalState).toBe("Complete");
-    expect(result.patch!.newContent).toBe(validCode.newContent);
+    expect(result.ok).toBe(true);
     expect(result.budget.usedTokens).toBe(84);
-  });
-});
-
-// ── CodeAgent (live) ──────────────────────────────────────────────────────────
-
-describe("M7 - CodeAgent with a live provider", () => {
-  it("uses the model's file content and sends the full existing file", async () => {
-    const provider = new ScriptedProvider([validCode]);
-    const existing = "export function divide(a: number, b: number): number {\n  return a / b;\n}\n";
-    const result = await new CodeAgent(provider).run(
-      { block, userRequest: "Make divide throw on zero", existingContent: existing, conventions: ["ESM imports"] },
-      ctx
-    );
-
-    expect(result.value!.newContent).toBe(validCode.newContent);
-    expect(result.value!.assumptions).toEqual(validCode.assumptions);
-    expect(result.trace.tokensUsed).toBe(150);
-    expect(provider.requests[0].prompt).toContain(existing);
-    expect(provider.requests[0].prompt).toContain("Make divide throw on zero");
-    expect(provider.requests[0].jsonSchema).toBeDefined();
-    expect(result.value!.diffPreview).toContain('+  if (b === 0) throw new Error("Division by zero");');
-  });
-
-  it("rejects output that does not match the patch schema", async () => {
-    const provider = new ScriptedProvider([{ newContent: "" }]);
-    await expect(new CodeAgent(provider).run({ block, conventions: [] }, ctx)).rejects.toBeInstanceOf(ProviderError);
-  });
-
-  it("rejects malformed JSON", async () => {
-    const provider = new ScriptedProvider(["not json"]);
-    await expect(new CodeAgent(provider).run({ block, conventions: [] }, ctx)).rejects.toThrow(/malformed JSON/);
   });
 });
 
@@ -302,12 +267,12 @@ describe("M7 - ExplainabilityAgent with a live provider", () => {
       { rawPrompt: "Make divide throw on zero", activeFileUri: "src/calc.ts" },
       ctx
     )).value!;
-    const patch = {
-      blockId: block.id,
-      targetFile: block.targetFile,
-      newContent: validCode.newContent,
-      diffPreview: "+  if (b === 0) throw new Error(\"Division by zero\");",
-      assumptions: validCode.assumptions,
+    const change = {
+      id: "block-calc",
+      title: "Add zero-division guard",
+      file: "src/calc.ts",
+      diff: "+  if (b === 0) throw new Error(\"Division by zero\");",
+      assumptions: validSolution.assumptions,
     };
     const contextPack = {
       relevantFiles: ["src/calc.ts"],
@@ -317,7 +282,7 @@ describe("M7 - ExplainabilityAgent with a live provider", () => {
       suggestedEntryPoints: ["src/calc.ts"],
     };
     return new ExplainabilityAgent(provider).run(
-      { intent, block, patch, contextPack, taskId: "task-m7", previousErrors },
+      { intent, change, contextPack, taskId: "task-m7", previousErrors },
       ctx
     );
   }
@@ -355,49 +320,38 @@ describe("M7 - ExplainabilityAgent with a live provider", () => {
   });
 });
 
-// ── Orchestrator with a live provider ─────────────────────────────────────────
+// ── Guided engine with a live provider ────────────────────────────────────────
 
-describe("M7 - OrchestratorEngine with a live provider", () => {
-  const workspaceContext = {
-    workspaceId: "ws-m7",
-    files: new Map([["src/calc.ts", "export function divide(a: number, b: number): number {\n  return a / b;\n}\n"]]),
-  };
-  const hooks = {
-    applyPatch: async () => ({ applied: true, changeId: "c1", summary: "Applied" }),
-    verifyPatch: async () => ({ passed: true, summary: "Tests passed" }),
-  };
-
-  it("completes, charges real token usage, and retries explanation with validator feedback", async () => {
-    const vague = { ...validExplanation, whyStack: { ...validExplanation.whyStack, why: "bug fix" } };
-    const provider = new ScriptedProvider([validCode, vague, validExplanation]);
-    const engine = new OrchestratorEngine(undefined, async () => true, hooks, provider);
-
-    const result = await engine.run({
+describe("M7 - GuidedRevealEngine with a live provider", () => {
+  const prepare = (provider: LLMProviderGateway) =>
+    new GuidedRevealEngine(provider, noopHooks).prepare({
       rawPrompt: "Make divide in calc throw on zero",
-      workspaceContext,
+      workspaceContext: calcWorkspace(),
+      mode: "fast",
       budget: { maxTokens: 100_000, maxCalls: 20, timeoutMs: 60_000 },
     });
 
-    expect(result.finalState).toBe("Complete");
-    expect(result.retryCount).toBe(1);
-    expect(result.patch!.newContent).toBe(validCode.newContent);
+  it("charges real token usage and retries an explanation with validator feedback", async () => {
+    const vague = { ...validExplanation, whyStack: { ...validExplanation.whyStack, why: "bug fix" } };
+    const provider = new ScriptedProvider([validSolution, vague, validExplanation]);
+    const result = await prepare(provider);
+
+    expect(result.ok).toBe(true);
     expect(result.budget.usedTokens).toBe(450);
     expect(provider.requests[2].prompt).toContain("rejected by the validator");
   });
 
-  it("stops with NeedsAttention when the provider fails", async () => {
-    const provider = new ScriptedProvider(["not json"]);
-    const engine = new OrchestratorEngine(undefined, async () => true, hooks, provider);
-    const result = await engine.run({ rawPrompt: "Make divide in calc throw on zero", workspaceContext });
-    expect(result.finalState).toBe("NeedsAttention");
-    expect(result.history.at(-1)?.metadata?.reason).toContain("malformed JSON");
+  it("fails with the provider's reason when the model output is unusable", async () => {
+    const result = await prepare(new ScriptedProvider(["not json"]));
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toContain("malformed JSON");
   });
 });
 
 // ── Diff builder ──────────────────────────────────────────────────────────────
 
 describe("M7 - buildUnifiedDiff", () => {
-  it("shows unchanged, removed, and added lines across the whole file", () => {
+  it("shows unchanged, removed, and added lines with context", () => {
     const diff = buildUnifiedDiff("a\nb\nc", "a\nB\nc\nd", "f.ts");
     expect(diff.split("\n")).toEqual([
       "--- a/f.ts",
@@ -409,6 +363,13 @@ describe("M7 - buildUnifiedDiff", () => {
       " c",
       "+d",
     ]);
+  });
+
+  it("splits distant changes into separate hunks with correct positions", () => {
+    const before = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join("\n");
+    const after = before.replace("line 2", "LINE 2").replace("line 18", "LINE 18");
+    const headers = buildUnifiedDiff(before, after, "f.ts").split("\n").filter((l) => l.startsWith("@@"));
+    expect(headers).toEqual(["@@ -1,5 +1,5 @@", "@@ -15,6 +15,6 @@"]);
   });
 
   it("handles a new file", () => {

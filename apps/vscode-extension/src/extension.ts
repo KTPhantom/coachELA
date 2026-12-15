@@ -16,7 +16,8 @@ import {
 import { AnchorManager, LearningStateEngine, PredictionEngine } from "@codedrona/knowledge-engine";
 import { DiffManager } from "./diff-manager.js";
 import { SecretManager } from "./secrets.js";
-import { CoachWebviewProvider, type GuidedController } from "./coach-webview.js";
+import { CoachWebviewProvider, defaultRevealMode, type GuidedController } from "./coach-webview.js";
+import { registerChatParticipant } from "./chat-participant.js";
 import { DecorationManager } from "./decorations.js";
 import { AnchorExplorerProvider } from "./anchor-explorer.js";
 import { LearningDashboardProvider } from "./learning-dashboard.js";
@@ -24,12 +25,21 @@ import { GraphViewProvider } from "./graph-view.js";
 import { SandboxManager } from "./sandbox-manager.js";
 import { DebugWorkflowService } from "./debug-workflow.js";
 import { WorkspaceContextReader } from "./context-reader.js";
+import { VSCodeLanguageModelProvider } from "./vscode-lm-provider.js";
+import { GuidedSessionStore } from "./session-store.js";
+import { runKeyCheck, runProbes } from "./key-checker.js";
+import { BUILD_COMMANDS, BuildMarker } from "./build-marker.js";
+import type { DebugAnalysis } from "./debug-workflow.js";
 
 export function activate(context: vscode.ExtensionContext): void {
   // ── Activation performance guard (target: < 500 ms) ───────────────────────
   const guard = new ActivationGuard(500);
 
   // ── Core services ──────────────────────────────────────────────────────────
+  // One id for every in-memory store, so anchors and learning events written by
+  // guided sessions are the ones the dashboard and commands read back.
+  const workspaceId = vscode.workspace.workspaceFolders?.[0]?.uri.toString() ?? "default-workspace";
+  const userId = "default-user";
   const learningEngine = new LearningStateEngine();
   const predictionEngine = new PredictionEngine();
   const anchorManager = new AnchorManager(undefined, learningEngine);
@@ -42,11 +52,14 @@ export function activate(context: vscode.ExtensionContext): void {
   const sandboxManager = new SandboxManager(diffManager);
   const debugWorkflow = new DebugWorkflowService(anchorManager);
 
-  // ── Guided reveal (06-guided-reveal-spec.md, R1) ──────────────────────────
-  // Staged code lives only in this in-memory vault; it is never persisted.
+  // ── Guided reveal (06-guided-reveal-spec.md) ─────────────────────────────
+  // Staged code lives in this in-memory vault. Snapshots are saved after every
+  // action to workspaceState (§13 P1: local, never synced, never in the workspace).
   const stagingVault = new StagingVault();
   const guidedEngines = new Map<string, GuidedRevealEngine>();
-  const workspaceId = () => vscode.workspace.workspaceFolders?.[0]?.uri.toString() ?? "default-workspace";
+  const sessionStore = new GuidedSessionStore(context.workspaceState);
+  const saveSession = (sessionId: string): Promise<void> =>
+    sessionStore.save(sessionId, stagingVault.snapshot(sessionId)).then(undefined, () => undefined);
 
   const guidedHooks: GuidedHooks = {
     readFile: async (relativePath) => {
@@ -67,7 +80,7 @@ export function activate(context: vscode.ExtensionContext): void {
       try {
         anchorManager.createAnchor({
           id: `anchor-${change.changeId}`,
-          workspaceId: workspaceId(),
+          workspaceId,
           blockId: request.pieceId,
           source: {
             uri: request.file,
@@ -94,27 +107,101 @@ export function activate(context: vscode.ExtensionContext): void {
       });
       return { applied: true, changeId: change.changeId, summary: change.summary };
     },
+    conceptEvidence: (conceptIds) =>
+      conceptIds.map((conceptId) => {
+        const state = learningEngine.getState(workspaceId, userId, conceptId);
+        return state
+          ? { mastery: learningEngine.getMasteryScore(workspaceId, userId, conceptId), misconceptions: state.misconceptions.length }
+          : { misconceptions: 0 };
+      }),
     onLearningEvent: (event) => {
       for (const conceptId of event.conceptIds) {
         learningEngine.recordEvent({
           id: `evt-${event.kind}-${event.pieceId}-${conceptId}-${Date.now()}`,
-          workspaceId: workspaceId(),
-          userId: "default-user",
+          workspaceId,
+          userId,
           conceptId,
           kind: event.kind,
-          payload: { sessionId: event.sessionId, pieceId: event.pieceId, ...(event.grade ? { grade: event.grade } : {}) },
+          payload: {
+            sessionId: event.sessionId,
+            pieceId: event.pieceId,
+            ...(event.grade ? { grade: event.grade } : {}),
+            ...(event.belief ? { description: event.belief } : {}),
+          },
           timestamp: new Date().toISOString(),
         });
       }
     },
+    onDispute: (dispute) =>
+      showOutput("CoachELA Grade Disputes", [
+        `Session ${dispute.sessionId}, piece ${dispute.pieceId}`,
+        `Question: ${dispute.question}`,
+        `Answer: ${dispute.answer}`,
+        `Feedback: ${dispute.reason}`,
+      ], false),
+    readWorkspace: () => WorkspaceContextReader.readAgentContext(),
+    // Runs only after the learner clicks "Check answer keys"; in a temp folder, never the workspace.
+    checkKey: (request) => runKeyCheck(request),
+    // Build mode checks; also only after the learner allowed checks to run code.
+    runProbes: (request) => runProbes(request),
     onProgress: (stage) => coachProvider.post({ type: "guided.progress", payload: { stage } }),
   };
+
+  /**
+   * Hooks that run `coachela.verifyCommand`; the engine calls them only after
+   * the learner approved. `trial` (Write it myself) writes the learner's own
+   * version, runs the command, and always restores the file (runExperiment
+   * reverts in `finally`), so they can still choose which version to apply.
+   */
+  const commandHooks = (): Pick<GuidedHooks, "verifier" | "trial"> => {
+    const command = vscode.workspace.getConfiguration("coachela").get<string>("verifyCommand", "npm test").trim();
+    if (!command) return {};
+    return {
+      verifier: { command, run: () => sandboxManager.runCommand(command, 120_000) },
+      trial: async ({ file, content }) => {
+        const result = await sandboxManager.runExperiment({
+          taskId: "guided-trial",
+          blockId: `trial-${Date.now()}`,
+          fileRelativePath: file,
+          newContent: content,
+          summary: "Trial run of your version",
+          testCommand: command,
+          timeoutMs: 120_000,
+        });
+        return { passed: result.passed, output: result.output };
+      },
+    };
+  };
+
+  // Write it myself: one scratch editor per piece, holding the learner's own code.
+  const scratchDocs = new Map<string, vscode.TextDocument>();
+  const openScratch = async (sessionId: string, pieceId: string): Promise<void> => {
+    const view = stagingVault.get(sessionId) ? stagingVault.toView(sessionId) : undefined;
+    const current = view?.current;
+    if (!current || current.pieceId !== pieceId || !current.canWriteMyself) return;
+    let doc = scratchDocs.get(pieceId);
+    if (!doc || doc.isClosed) {
+      const folder = vscode.workspace.workspaceFolders?.[0];
+      const existing = folder ? vscode.workspace.textDocuments.find((d) => d.uri.toString() === vscode.Uri.joinPath(folder.uri, current.file).toString()) : undefined;
+      const content = (await guidedHooks.readFile(current.file)) ?? "";
+      doc = await vscode.workspace.openTextDocument({ content, language: existing?.languageId ?? languageFor(current.file) });
+      scratchDocs.set(pieceId, doc);
+    }
+    await vscode.window.showTextDocument(doc, { preview: false });
+    vscode.window.showInformationMessage(
+      `CoachELA: Write "${current.title}" in this scratch copy of ${current.file}, then click "Check my version". Your file is not changed until you apply.`
+    );
+  };
+
+  // Build mode's *Write here* marker follows every view the controller returns.
+  const buildMarker = new BuildMarker();
+  context.subscriptions.push(buildMarker);
 
   const guidedController: GuidedController = {
     start: async (prompt: string, mode: RevealMode) => {
       const provider = await resolveProvider(secretManager);
       if (!provider) return { reason: "No model provider is configured." };
-      const engine = new GuidedRevealEngine(provider, guidedHooks, stagingVault);
+      const engine = new GuidedRevealEngine(provider, { ...guidedHooks, ...commandHooks() }, stagingVault);
       const workspaceContext = await WorkspaceContextReader.readAgentContext();
       // Real model calls use far more than the unit-test default budget.
       const result = await engine.prepare({
@@ -125,14 +212,48 @@ export function activate(context: vscode.ExtensionContext): void {
       });
       if (!result.ok) return { reason: result.reason };
       guidedEngines.set(result.view.sessionId, engine);
+      await saveSession(result.view.sessionId);
+      buildMarker.update(result.view);
       return { view: result.view };
     },
     act: async (sessionId, action) => {
       const engine = guidedEngines.get(sessionId);
       if (!engine) throw new Error("This guided session is no longer available. Start a new one.");
+      if (action.type === "submit-own" && action.content === undefined) {
+        const doc = scratchDocs.get(action.pieceId);
+        if (!doc || doc.isClosed) {
+          await openScratch(sessionId, action.pieceId);
+          return stagingVault.toView(sessionId);
+        }
+        action = { ...action, content: doc.getText() };
+      }
       const view = await engine.act(sessionId, action);
-      if (view.status === "complete" || view.status === "abandoned") guidedEngines.delete(sessionId);
+      await saveSession(sessionId);
+      buildMarker.update(view);
+      if (view.status === "complete" || view.status === "abandoned") {
+        guidedEngines.delete(sessionId);
+        stagingVault.delete(sessionId);
+      }
       return view;
+    },
+    view: (sessionId) => (stagingVault.get(sessionId) ? stagingVault.toView(sessionId) : undefined),
+    writeMyself: openScratch,
+    saved: () => sessionStore.list().filter((s) => !guidedEngines.has(s.sessionId)),
+    resume: async (sessionId) => {
+      const snapshot = sessionStore.load(sessionId);
+      if (!snapshot) return { reason: "That saved session no longer exists." };
+      const provider = await resolveProvider(secretManager);
+      if (!provider) return { reason: "No model provider is configured." };
+      const engine = new GuidedRevealEngine(provider, { ...guidedHooks, ...commandHooks() }, stagingVault);
+      const resumed = engine.resume(snapshot);
+      if (!resumed.ok) {
+        await sessionStore.delete(sessionId);
+        return { reason: resumed.reason };
+      }
+      guidedEngines.set(sessionId, engine);
+      await saveSession(sessionId);
+      buildMarker.update(resumed.view);
+      return { view: resumed.view };
     },
   };
 
@@ -140,13 +261,12 @@ export function activate(context: vscode.ExtensionContext): void {
   const learningDashboard = new LearningDashboardProvider(
     context.extensionUri,
     learningEngine,
-    predictionEngine
+    predictionEngine,
+    workspaceId,
+    userId
   );
 
-  const graphViewProvider = new GraphViewProvider(
-    context.extensionUri,
-    anchorManager
-  );
+  const graphViewProvider = new GraphViewProvider(context.extensionUri);
 
   // ── Tree view: Knowledge Anchors ───────────────────────────────────────────
   context.subscriptions.push(
@@ -185,41 +305,57 @@ export function activate(context: vscode.ExtensionContext): void {
     })
   );
 
-  // ── M4: Watch diagnostics and surface debug hypotheses ────────────────────
-  // In-memory graph store; the graph is lazily populated when refreshGraph runs
-  let currentGraphNodes: import("@codedrona/contracts").GraphNode[] = [];
-  let currentGraphEdges: import("@codedrona/contracts").GraphEdge[] = [];
+  // ── Output channels (created once, reused by every command) ──────────────
+  const channels = new Map<string, vscode.OutputChannel>();
+  /** Writes to a reused output channel: replaces and shows it, or (replace = false) appends quietly, as a log. */
+  const showOutput = (name: string, lines: string[], replace = true): void => {
+    let channel = channels.get(name);
+    if (!channel) {
+      channel = vscode.window.createOutputChannel(name);
+      channels.set(name, channel);
+      context.subscriptions.push(channel);
+    }
+    if (replace) channel.clear();
+    channel.appendLine(lines.join("\n"));
+    if (replace) channel.show(true);
+  };
+  const showHypotheses = (analysis: DebugAnalysis): void =>
+    showOutput("CoachELA Debug", [
+      `═══ Debug Hypotheses for: ${analysis.context.fileUri} ═══`,
+      `Error: ${analysis.context.message}`,
+      "───",
+      ...analysis.hypotheses.flatMap((h) => [
+        `[${h.rank}] ${h.description} (${h.confidence} confidence)`,
+        `    Experiment: ${h.suggestedExperiment}`,
+        "",
+      ]),
+    ]);
 
+  // ── M4: Watch diagnostics and surface debug hypotheses ────────────────────
   context.subscriptions.push(
     debugWorkflow.watchDiagnostics(
       (analysis) => {
-        if (analysis.hypotheses.length === 0) return;
         const top = analysis.hypotheses[0];
-        vscode.window.showWarningMessage(
-          `CoachELA Debug: ${top.description}`,
-          "Show Hypotheses"
-        ).then((choice) => {
-          if (choice === "Show Hypotheses") {
-            const output = vscode.window.createOutputChannel("CoachELA Debug");
-            output.clear();
-            output.appendLine(`═══ Debug Hypotheses for: ${analysis.context.fileUri} ═══`);
-            output.appendLine(`Error: ${analysis.context.message}`);
-            output.appendLine("───");
-            for (const h of analysis.hypotheses) {
-              output.appendLine(`[${h.rank}] ${h.description} (${h.confidence} confidence)`);
-              output.appendLine(`    Experiment: ${h.suggestedExperiment}`);
-              output.appendLine("");
-            }
-            output.show(true);
-          }
-        });
+        if (!top) return;
+        void vscode.window
+          .showWarningMessage(`CoachELA Debug: ${top.description}`, "Show Hypotheses")
+          .then((choice) => {
+            if (choice === "Show Hypotheses") showHypotheses(analysis);
+          });
       },
-      () => ({ nodes: currentGraphNodes, edges: currentGraphEdges })
+      () => graphViewProvider.getGraph()
     )
   );
 
   // ── Coach webview (must come after M4 services are constructed) ────────────
   const coachProvider = new CoachWebviewProvider(context.extensionUri, diffManager, secretManager, guidedController);
+
+  // ── @coachela chat participant (R3): same sessions, mirrored to the sidebar ─
+  context.subscriptions.push(
+    registerChatParticipant(guidedController, defaultRevealMode, (view) =>
+      coachProvider.post({ type: "guided.session", payload: { view } })
+    )
+  );
 
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(
@@ -242,6 +378,59 @@ export function activate(context: vscode.ExtensionContext): void {
         await vscode.commands.executeCommand(`${CoachWebviewProvider.viewType}.focus`);
         await coachProvider.startTask(input);
       }
+    }),
+
+    // Build mode: the marker's CodeLens acts on the step and mirrors the result to the sidebar.
+    ...(["check", "stuck"] as const).map((type) =>
+      vscode.commands.registerCommand(type === "check" ? BUILD_COMMANDS.CHECK : BUILD_COMMANDS.STUCK, async (sessionId: string, pieceId: string) => {
+        try {
+          const view = await guidedController.act(sessionId, { type, pieceId });
+          coachProvider.post({ type: "guided.session", payload: { view } });
+          await vscode.commands.executeCommand(`${CoachWebviewProvider.viewType}.focus`);
+        } catch (error) {
+          vscode.window.showErrorMessage(`CoachELA: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      })
+    ),
+    vscode.commands.registerCommand(BUILD_COMMANDS.SHOW, () => vscode.commands.executeCommand(`${CoachWebviewProvider.viewType}.focus`)),
+
+    vscode.commands.registerCommand(CoachCommands.RESUME_SESSION, async (sessionId?: string) => {
+      const saved = guidedController.saved();
+      if (saved.length === 0) {
+        vscode.window.showInformationMessage("CoachELA: No saved guided sessions in this workspace.");
+        return;
+      }
+      const id = sessionId ?? (await vscode.window.showQuickPick(
+        saved.map((s) => ({
+          label: s.goal.length > 70 ? `${s.goal.slice(0, 67)}…` : s.goal,
+          description: `${s.applied}/${s.total} applied · ${s.status}`,
+          detail: `Saved ${new Date(s.savedAt).toLocaleString()}`,
+          sessionId: s.sessionId,
+        })),
+        { placeHolder: "Resume which guided session?" }
+      ))?.sessionId;
+      if (!id) return;
+      const result = await guidedController.resume(id);
+      if ("reason" in result) {
+        vscode.window.showWarningMessage(`CoachELA: ${result.reason}`);
+        return;
+      }
+      await vscode.commands.executeCommand(`${CoachWebviewProvider.viewType}.focus`);
+      coachProvider.post({ type: "guided.session", payload: { view: result.view } });
+    }),
+
+    vscode.commands.registerCommand(CoachCommands.DELETE_SAVED_SESSIONS, async () => {
+      const count = sessionStore.list().length;
+      if (count === 0) {
+        vscode.window.showInformationMessage("CoachELA: No saved guided sessions in this workspace.");
+        return;
+      }
+      const choice = await vscode.window.showWarningMessage(
+        `Delete ${count} saved guided session(s)? Their hidden code is removed from this workspace's storage. Pieces you already applied stay in your files.`,
+        { modal: true },
+        "Delete"
+      );
+      if (choice === "Delete") await sessionStore.clear();
     }),
 
     vscode.commands.registerCommand(CoachCommands.SET_API_KEY, async () => {
@@ -275,9 +464,9 @@ export function activate(context: vscode.ExtensionContext): void {
       );
     }),
 
-    vscode.commands.registerCommand(CoachCommands.REVIEW_DIFF, () => {
-      vscode.window.showInformationMessage("CoachELA: Diff review panel focused in Coach sidebar.");
-    }),
+    vscode.commands.registerCommand(CoachCommands.REVIEW_DIFF, () =>
+      vscode.commands.executeCommand(`${CoachWebviewProvider.viewType}.focus`)
+    ),
 
     vscode.commands.registerCommand(CoachCommands.OPEN_ANCHOR, (anchorId?: string) => {
       if (anchorId) {
@@ -291,13 +480,13 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
 
     vscode.commands.registerCommand(CoachCommands.RUN_PREDICTION, () => {
-      const anchors = anchorManager.listAnchors("default-workspace");
+      const anchors = anchorManager.listAnchors(workspaceId);
       if (anchors.length > 0) {
         const lastAnchor = anchors[anchors.length - 1];
         learningDashboard.triggerPrediction(lastAnchor.content);
         vscode.window.showInformationMessage("CoachELA: Prediction challenge launched in Learning Dashboard.");
       } else {
-        vscode.window.showWarningMessage("CoachELA: No Knowledge Anchors available for prediction. Approve a diff block first.");
+        vscode.window.showWarningMessage("CoachELA: No Knowledge Anchors available for prediction. Apply a piece first.");
       }
     }),
 
@@ -307,26 +496,24 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
 
     vscode.commands.registerCommand(CoachCommands.EXPORT_LEARNING_DATA, () => {
-      const dashboard = learningEngine.getDashboard("default-workspace", "default-user");
-      const output = vscode.window.createOutputChannel("CoachELA Learning Data");
-      output.clear();
-      output.appendLine("═══════════════════════════════════════════");
-      output.appendLine("  CoachELA Learning State Export");
-      output.appendLine("═══════════════════════════════════════════");
-      output.appendLine(`Total Concepts: ${dashboard.totalConcepts}`);
-      output.appendLine(`Average Mastery: ${Math.round(dashboard.averageMastery * 100)}%`);
-      output.appendLine(`Mastered: ${dashboard.conceptsMastered}`);
-      output.appendLine(`In Progress: ${dashboard.conceptsInProgress}`);
-      output.appendLine(`Needing Review: ${dashboard.conceptsNeedingReview}`);
-      output.appendLine(`Active Misconceptions: ${dashboard.misconceptionCount}`);
-      output.appendLine("───────────────────────────────────────────");
-      for (const c of dashboard.concepts) {
-        output.appendLine(
-          `  ${c.conceptId}: ${Math.round(c.mastery * 100)}% mastery, ${c.exposure} exposures${c.needsReview ? " ⚠ REVIEW" : ""}`
-        );
-      }
-      output.appendLine("═══════════════════════════════════════════");
-      output.show(true);
+      const dashboard = learningEngine.getDashboard(workspaceId, userId);
+      const rule = "═══════════════════════════════════════════";
+      showOutput("CoachELA Learning Data", [
+        rule,
+        "  CoachELA Learning State Export",
+        rule,
+        `Total Concepts: ${dashboard.totalConcepts}`,
+        `Average Mastery: ${Math.round(dashboard.averageMastery * 100)}%`,
+        `Mastered: ${dashboard.conceptsMastered}`,
+        `In Progress: ${dashboard.conceptsInProgress}`,
+        `Needing Review: ${dashboard.conceptsNeedingReview}`,
+        `Active Misconceptions: ${dashboard.misconceptionCount}`,
+        "───────────────────────────────────────────",
+        ...dashboard.concepts.map(
+          (c) => `  ${c.conceptId}: ${Math.round(c.mastery * 100)}% mastery, ${c.exposure} exposures${c.needsReview ? " ⚠ REVIEW" : ""}`
+        ),
+        rule,
+      ]);
       vscode.window.showInformationMessage("CoachELA: Learning state exported to output channel.");
     }),
 
@@ -344,9 +531,9 @@ export function activate(context: vscode.ExtensionContext): void {
     // ── M4 commands ──────────────────────────────────────────────────────────
 
     vscode.commands.registerCommand(CoachCommands.RUN_SANDBOX, async () => {
-      const anchors = anchorManager.listAnchors("default-workspace");
+      const anchors = anchorManager.listAnchors(workspaceId);
       if (anchors.length === 0) {
-        vscode.window.showWarningMessage("CoachELA: No anchors available. Approve a block first.");
+        vscode.window.showWarningMessage("CoachELA: No anchors available. Apply a piece first.");
         return;
       }
       const anchor = anchors[anchors.length - 1];
@@ -363,11 +550,7 @@ export function activate(context: vscode.ExtensionContext): void {
           summary: `Sandbox for ${anchor.content.change.summary}`,
         });
         const status = result.passed ? "✓ Tests passed" : "✗ Tests failed";
-        const output = vscode.window.createOutputChannel("CoachELA Sandbox");
-        output.clear();
-        output.appendLine(`═══ Sandbox Result: ${status} (${result.durationMs}ms) ═══`);
-        output.appendLine(result.output);
-        output.show(true);
+        showOutput("CoachELA Sandbox", [`═══ Sandbox Result: ${status} (${result.durationMs}ms) ═══`, result.output]);
         vscode.window.showInformationMessage(`CoachELA Sandbox: ${status}. Change has been reverted.`);
       } catch (err) {
         vscode.window.showErrorMessage(`CoachELA Sandbox: ${err instanceof Error ? err.message : String(err)}`);
@@ -388,6 +571,7 @@ export function activate(context: vscode.ExtensionContext): void {
       }
 
       const diag = errors[0];
+      const { nodes, edges } = graphViewProvider.getGraph();
       const analysis = debugWorkflow.analyse(
         {
           message: diag.message,
@@ -396,22 +580,10 @@ export function activate(context: vscode.ExtensionContext): void {
           source: diag.source,
           severity: diag.severity,
         },
-        currentGraphNodes,
-        currentGraphEdges
+        nodes,
+        edges
       );
-
-      const output = vscode.window.createOutputChannel("CoachELA Debug");
-      output.clear();
-      output.appendLine(`═══ Debug Hypotheses ═══`);
-      output.appendLine(`Error: ${diag.message}`);
-      output.appendLine(`File:  ${editor.document.uri.fsPath}`);
-      output.appendLine("───");
-      for (const h of analysis.hypotheses) {
-        output.appendLine(`[${h.rank}] (${h.confidence}) ${h.description}`);
-        output.appendLine(`    → ${h.suggestedExperiment}`);
-        output.appendLine("");
-      }
-      output.show(true);
+      showHypotheses(analysis);
       vscode.window.showInformationMessage(
         `CoachELA: Found ${analysis.hypotheses.length} hypothesis(es) for the active error.`
       );
@@ -431,7 +603,7 @@ type KeyProvider = keyof typeof KEY_PROVIDERS;
 
 /** Uses the configured provider; asks only when the offline mock is selected. */
 async function pickKeyProvider(placeHolder: string): Promise<KeyProvider | undefined> {
-  const configured = vscode.workspace.getConfiguration("coachela").get<string>("provider", "anthropic");
+  const configured = vscode.workspace.getConfiguration("coachela").get<string>("provider", "auto");
   if (configured === "anthropic" || configured === "openrouter") return configured;
   const pick = await vscode.window.showQuickPick(
     (Object.keys(KEY_PROVIDERS) as KeyProvider[]).map((id) => ({ label: KEY_PROVIDERS[id].label, id })),
@@ -444,38 +616,66 @@ async function pickKeyProvider(placeHolder: string): Promise<KeyProvider | undef
  * Resolves the model provider from settings. Returns undefined (after telling
  * the user how to fix it) when the configured provider cannot be used; it
  * never silently falls back to the offline mock.
+ *
+ * `auto` (the default) tries, in order: an OpenRouter key, the editor's
+ * built-in language model (`vscode.lm`), an Anthropic key.
  */
 async function resolveProvider(secretManager: SecretManager): Promise<LLMProviderGateway | undefined> {
   const config = vscode.workspace.getConfiguration("coachela");
-  const providerName = config.get<string>("provider", "anthropic");
-  if (providerName === "mock") {
-    return new MockLLMProvider("Generated implementation stub");
-  }
-  const keyProvider: KeyProvider = providerName === "openrouter" ? "openrouter" : "anthropic";
-  const { label, envVar } = KEY_PROVIDERS[keyProvider];
+  const providerName = config.get<string>("provider", "auto");
+  const family = config.get<string>("languageModelFamily", "").trim() || undefined;
+  const keyFor = async (provider: KeyProvider) =>
+    (await secretManager.getApiKey(provider)) ?? process.env[KEY_PROVIDERS[provider].envVar];
+  const fromKey = (provider: KeyProvider, apiKey: string): LLMProviderGateway =>
+    provider === "openrouter"
+      ? new OpenRouterProvider({ apiKey, model: config.get<string>("openrouterModel", DEFAULT_OPENROUTER_MODEL) })
+      : new AnthropicProvider({ apiKey, model: config.get<string>("model", DEFAULT_ANTHROPIC_MODEL) });
 
-  const apiKey = (await secretManager.getApiKey(keyProvider)) ?? process.env[envVar];
-  if (!apiKey) {
-    const choice = await vscode.window.showErrorMessage(
-      `CoachELA needs an ${label} API key to generate code.`,
-      "Set API Key",
-      "Use Offline Mock"
-    );
-    if (choice === "Set API Key") {
-      await vscode.commands.executeCommand(CoachCommands.SET_API_KEY);
-    } else if (choice === "Use Offline Mock") {
-      await config.update("provider", "mock", vscode.ConfigurationTarget.Global);
+  switch (providerName) {
+    case "mock":
+      return new MockLLMProvider("Generated implementation stub");
+    case "vscode-lm": {
+      const lm = await VSCodeLanguageModelProvider.create(family);
+      if (lm) return lm;
+      vscode.window.showErrorMessage(
+        "CoachELA: no editor language model is available. Install or sign in to a model provider such as GitHub Copilot, or choose another `coachela.provider`."
+      );
+      return undefined;
     }
-    return undefined;
+    case "anthropic":
+    case "openrouter": {
+      const apiKey = await keyFor(providerName);
+      if (apiKey) return fromKey(providerName, apiKey);
+      return offerSetup(config, `CoachELA needs an ${KEY_PROVIDERS[providerName].label} API key to generate code.`);
+    }
+    default: {
+      const openrouterKey = await keyFor("openrouter");
+      if (openrouterKey) return fromKey("openrouter", openrouterKey);
+      const lm = await VSCodeLanguageModelProvider.create(family);
+      if (lm) return lm;
+      const anthropicKey = await keyFor("anthropic");
+      if (anthropicKey) return fromKey("anthropic", anthropicKey);
+      return offerSetup(config, "CoachELA found no model: set an OpenRouter or Anthropic API key, or sign in to an editor model such as GitHub Copilot.");
+    }
   }
-  if (keyProvider === "openrouter") {
-    return new OpenRouterProvider({
-      apiKey,
-      model: config.get<string>("openrouterModel", DEFAULT_OPENROUTER_MODEL),
-    });
+}
+
+async function offerSetup(config: vscode.WorkspaceConfiguration, message: string): Promise<undefined> {
+  const choice = await vscode.window.showErrorMessage(message, "Set API Key", "Use Offline Mock");
+  if (choice === "Set API Key") {
+    await vscode.commands.executeCommand(CoachCommands.SET_API_KEY);
+  } else if (choice === "Use Offline Mock") {
+    await config.update("provider", "mock", vscode.ConfigurationTarget.Global);
   }
-  return new AnthropicProvider({
-    apiKey,
-    model: config.get<string>("model", DEFAULT_ANTHROPIC_MODEL),
-  });
+  return undefined;
+}
+
+/** Language id for a scratch editor when the real file is not open. */
+function languageFor(file: string): string {
+  const ext = file.slice(file.lastIndexOf(".") + 1).toLowerCase();
+  const ids: Record<string, string> = {
+    ts: "typescript", tsx: "typescriptreact", js: "javascript", jsx: "javascriptreact", mjs: "javascript", cjs: "javascript",
+    py: "python", java: "java", go: "go", rs: "rust", cs: "csharp", rb: "ruby", php: "php", json: "json", md: "markdown",
+  };
+  return ids[ext] ?? "plaintext";
 }

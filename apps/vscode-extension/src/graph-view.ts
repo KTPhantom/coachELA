@@ -1,9 +1,6 @@
 import * as vscode from "vscode";
 import type { WebviewAction, HostNotification } from "@codedrona/contracts";
-import { GraphProjectionService, type GraphFilter } from "@codedrona/ast-engine";
-import { AnchorManager } from "@codedrona/knowledge-engine";
-import { ASTParser } from "@codedrona/ast-engine";
-import { GraphBuilder } from "@codedrona/ast-engine";
+import { ASTParser, GraphBuilder, GraphProjectionService, type GraphFilter, type ProjectGraph } from "@codedrona/ast-engine";
 
 /**
  * GraphViewProvider renders the Living Architecture Map as a VS Code sidebar
@@ -22,12 +19,10 @@ export class GraphViewProvider implements vscode.WebviewViewProvider {
   private _view?: vscode.WebviewView;
   private readonly _projection = new GraphProjectionService();
   private readonly _parser = new ASTParser();
+  private _graph: ProjectGraph = { nodes: [], edges: [] };
   private readonly _builder = new GraphBuilder();
 
-  constructor(
-    private readonly _extensionUri: vscode.Uri,
-    private readonly _anchorManager: AnchorManager
-  ) {}
+  constructor(private readonly _extensionUri: vscode.Uri) {}
 
   public resolveWebviewView(
     webviewView: vscode.WebviewView,
@@ -45,6 +40,11 @@ export class GraphViewProvider implements vscode.WebviewViewProvider {
     });
     // Push an initial snapshot when the view opens
     void this._sendSnapshot();
+  }
+
+  /** The full graph from the last build; empty until the map is opened or refreshed. */
+  public getGraph(): ProjectGraph {
+    return this._graph;
   }
 
   /** Called externally (e.g. coach.refreshGraph command) to rebuild and push. */
@@ -95,8 +95,8 @@ export class GraphViewProvider implements vscode.WebviewViewProvider {
       }
     }
 
-    const { nodes, edges } = this._builder.buildGraph(analyses);
-    const snapshot = this._projection.project(nodes, edges, filter);
+    this._graph = this._builder.buildGraph(analyses);
+    const snapshot = this._projection.project(this._graph.nodes, this._graph.edges, filter);
 
     const notification: HostNotification = {
       type: "graph.snapshot",

@@ -1,14 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import {
-  FeatureFlags,
-  defaultFlags,
-  type FlagName,
-} from "../packages/agent-runtime/src/feature-flags.js";
-import {
   LocalStoreRepository,
   type AuditEntry,
 } from "../packages/knowledge-engine/src/store/repository.js";
-import { LazyService } from "../apps/vscode-extension/src/activation-guard.js";
 import { sampleValidContract } from "../packages/test-fixtures/src/index.js";
 import type { LearningEvent } from "../packages/contracts/src/learning.js";
 
@@ -51,135 +45,6 @@ function makeAnchor(id: string) {
     version: 1,
   };
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Suite 1 — LazyService (ActivationGuard companion)
-// ─────────────────────────────────────────────────────────────────────────────
-
-describe("M6 - LazyService", () => {
-  it("should not initialise until first get()", () => {
-    let initCount = 0;
-    const lazy = new LazyService(() => {
-      initCount++;
-      return { value: 42 };
-    });
-    expect(lazy.isInitialised()).toBe(false);
-    expect(initCount).toBe(0);
-  });
-
-  it("should initialise exactly once on first get()", () => {
-    let initCount = 0;
-    const lazy = new LazyService(() => {
-      initCount++;
-      return { value: 99 };
-    });
-    const a = lazy.get();
-    const b = lazy.get();
-    expect(initCount).toBe(1);
-    expect(a).toBe(b); // same reference
-    expect(lazy.isInitialised()).toBe(true);
-  });
-
-  it("should return the factory result on get()", () => {
-    const lazy = new LazyService(() => [1, 2, 3]);
-    expect(lazy.get()).toEqual([1, 2, 3]);
-  });
-
-  it("should work with class instances", () => {
-    class Expensive {
-      public readonly id = Math.random();
-    }
-    const lazy = new LazyService(() => new Expensive());
-    const inst = lazy.get();
-    expect(typeof inst.id).toBe("number");
-    expect(lazy.get()).toBe(inst);
-  });
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Suite 2 — FeatureFlags
-// ─────────────────────────────────────────────────────────────────────────────
-
-describe("M6 - FeatureFlags", () => {
-  it("should use default values when no overrides are provided", () => {
-    const flags = new FeatureFlags();
-    // Defaults from feature-flags.ts
-    expect(flags.isEnabled("sandboxMode")).toBe(true);
-    expect(flags.isEnabled("graphViewBeta")).toBe(true);
-    expect(flags.isEnabled("learningDashboard")).toBe(true);
-    expect(flags.isEnabled("promptInjectionDefense")).toBe(true);
-    // Off by default
-    expect(flags.isEnabled("experimentalAgents")).toBe(false);
-    expect(flags.isEnabled("telemetryOptIn")).toBe(false);
-    expect(flags.isEnabled("multiProviderGateway")).toBe(false);
-  });
-
-  it("should apply constructor overrides", () => {
-    const flags = new FeatureFlags({
-      experimentalAgents: true,
-      telemetryOptIn: true,
-      sandboxMode: false,
-    });
-    expect(flags.isEnabled("experimentalAgents")).toBe(true);
-    expect(flags.isEnabled("telemetryOptIn")).toBe(true);
-    expect(flags.isEnabled("sandboxMode")).toBe(false);
-    // Unchanged defaults
-    expect(flags.isEnabled("graphViewBeta")).toBe(true);
-  });
-
-  it("should allow runtime set()", () => {
-    const flags = new FeatureFlags();
-    expect(flags.isEnabled("experimentalAgents")).toBe(false);
-    flags.set("experimentalAgents", true);
-    expect(flags.isEnabled("experimentalAgents")).toBe(true);
-  });
-
-  it("should return complete snapshot()", () => {
-    const flags = new FeatureFlags();
-    const snap = flags.snapshot();
-    const expectedFlags: FlagName[] = [
-      "experimentalAgents",
-      "sandboxMode",
-      "telemetryOptIn",
-      "multiProviderGateway",
-      "graphViewBeta",
-      "debugWorkflow",
-      "learningDashboard",
-      "promptInjectionDefense",
-    ];
-    for (const f of expectedFlags) {
-      expect(typeof snap[f]).toBe("boolean");
-    }
-    expect(Object.keys(snap).length).toBe(expectedFlags.length);
-  });
-
-  it("should report only changed flags in overrides()", () => {
-    const flags = new FeatureFlags({ experimentalAgents: true });
-    const ov = flags.overrides();
-    expect(ov).toEqual({ experimentalAgents: true });
-    expect(Object.keys(ov).length).toBe(1);
-  });
-
-  it("should return enabledFlags() listing all true flags", () => {
-    const flags = new FeatureFlags({ experimentalAgents: true });
-    const enabled = flags.enabledFlags();
-    expect(enabled).toContain("experimentalAgents");
-    expect(enabled).toContain("sandboxMode");
-    expect(enabled).toContain("graphViewBeta");
-    // Opt-in flags stay off
-    expect(enabled).not.toContain("telemetryOptIn");
-  });
-
-  it("defaultFlags singleton should be usable without construction", () => {
-    expect(typeof defaultFlags.isEnabled("sandboxMode")).toBe("boolean");
-  });
-
-  it("should return false for unknown flag name via type cast", () => {
-    const flags = new FeatureFlags();
-    // @ts-expect-error — intentional unknown flag test
-    expect(flags.isEnabled("nonExistentFlag")).toBe(false);
-  });
-});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Suite 3 — Audit Log

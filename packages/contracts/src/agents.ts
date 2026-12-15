@@ -1,8 +1,5 @@
 import { z } from "zod";
 
-export const ToolRiskSchema = z.enum(["read", "sandbox", "write", "external"]);
-export type ToolRisk = z.infer<typeof ToolRiskSchema>;
-
 export const EvidenceRefSchema = z.object({
   kind: z.enum(["ast", "test", "runtime", "docs", "graph"]),
   ref: z.string(),
@@ -41,18 +38,6 @@ export type AgentResult<T = unknown> = {
   trace: AgentResultTrace;
 };
 
-export interface ToolContext {
-  workspaceId: string;
-  taskId: string;
-  abortSignal?: AbortSignal;
-}
-
-export interface Tool {
-  name: string;
-  risk: ToolRisk;
-  execute(args: unknown, ctx: ToolContext): Promise<unknown>;
-}
-
 export interface RunContext {
   workspaceId: string;
   taskId: string;
@@ -65,28 +50,22 @@ export interface Agent<I, O> {
   run(input: I, ctx: RunContext): Promise<O>;
 }
 
-// ── M5 additions ─────────────────────────────────────────────────────────────
-
-/** Canonical names for all agents in the M5 catalog. */
+/** Canonical agent names, recorded in each AgentResult trace. */
 export const AgentName = {
-  ORCHESTRATOR:         "Orchestrator",
-  INTENT:               "IntentAgent",
-  REPOSITORY_ANALYST:   "RepositoryAnalystAgent",
-  PLANNER:              "PlannerAgent",
-  CODE:                 "CodeAgent",
-  EXPLAINABILITY:       "ExplainabilityAgent",
-  CONTRACT_VALIDATOR:   "ContractValidatorAgent",
-  TEST:                 "TestAgent",
-  TUTOR:                "TutorAgent",
-  REVIEWER:             "ReviewerAgent",
-  GRAPH:                "GraphAgent",
-  DEBUG:                "DebugAgent",
-  PRIVACY_GUARD:        "PrivacyGuardAgent",
-  TELEMETRY:            "TelemetryAgent",
+  INTENT: "IntentAgent",
+  REPOSITORY_ANALYST: "RepositoryAnalystAgent",
+  SOLUTION: "SolutionAgent",
+  EXPLAINABILITY: "ExplainabilityAgent",
+  REVIEWER: "ReviewerAgent",
+  QUESTION: "QuestionAgent",
+  GRADER: "AnswerGraderAgent",
+  DECOMPOSER: "DecomposerAgent",
+  GOAL: "GoalAgent",
+  PROBE: "ProbeAgent",
+  PRIVACY_GUARD: "PrivacyGuardAgent",
 } as const;
-export type AgentNameValue = typeof AgentName[keyof typeof AgentName];
 
-/** Per-task resource budget. Shared across all agents in one workflow run. */
+/** Per-task resource budget, shared across all agent calls in one session. */
 export interface TaskBudget {
   /** Maximum total tokens across all model calls */
   maxTokens: number;
@@ -94,13 +73,13 @@ export interface TaskBudget {
   maxCalls: number;
   /** Wall-clock timeout in ms for the entire task */
   timeoutMs: number;
-  /** Running totals — updated by the orchestrator */
+  /** Running totals, updated by the engine after each model call */
   usedTokens: number;
   usedCalls: number;
   startedAt: number;  // Date.now()
 }
 
-/** Returns a fresh budget with default limits suitable for M5 unit work. */
+/** Returns a fresh budget; the defaults suit unit tests, not real model calls. */
 export function createDefaultBudget(overrides?: Partial<Omit<TaskBudget, "usedTokens" | "usedCalls" | "startedAt">>): TaskBudget {
   return {
     maxTokens:  overrides?.maxTokens  ?? 8_000,
@@ -119,28 +98,4 @@ export function isBudgetExceeded(budget: TaskBudget): boolean {
     budget.usedCalls  >= budget.maxCalls  ||
     (Date.now() - budget.startedAt) >= budget.timeoutMs
   );
-}
-
-/**
- * A typed human checkpoint request.  The orchestrator raises one before
- * state transitions that mutate the workspace.
- */
-export interface HumanCheckpoint {
-  id: string;
-  taskId: string;
-  kind: "plan-approval" | "diff-approval" | "command-approval" | "dependency-install";
-  description: string;
-  risk: ToolRisk;
-  /** Arbitrary payload for the UI (diff text, plan summary, etc.) */
-  data?: Record<string, unknown>;
-  resolvedAt?: string;
-  approved?: boolean;
-}
-
-/** Raised by PrivacyGuardAgent when potentially dangerous content is found. */
-export interface PromptInjectionAlert {
-  detected: true;
-  patterns: string[];
-  /** The sanitised (injection-stripped) version of the input */
-  sanitized: string;
 }

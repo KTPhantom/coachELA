@@ -1,6 +1,5 @@
 import type { Agent, AgentResult, RunContext, ExplainabilityContract } from "@codedrona/contracts";
 import { AgentName } from "@codedrona/contracts";
-import type { PatchCandidate } from "./code-agent.js";
 
 export interface ReviewFinding {
   id: string;
@@ -13,6 +12,13 @@ export interface ReviewFinding {
   location?: string;
 }
 
+export interface ReviewInput {
+  file: string;
+  /** Unified diff of the change; only added lines are checked. */
+  diff: string;
+  contract: ExplainabilityContract;
+}
+
 export interface ReviewResult {
   approved: boolean;
   findings: ReviewFinding[];
@@ -22,30 +28,32 @@ export interface ReviewResult {
 
 /**
  * ReviewerAgent challenges trade-offs and surfaces risks in the proposed
- * patch and its ExplainabilityContract.
+ * change and its ExplainabilityContract.
  *
  * Checks performed:
- *   - No raw `any` type casts
- *   - No TODO/FIXME left in generated code
+ *   - No `any` type in added lines
+ *   - No TODO/FIXME/HACK markers in added lines
  *   - High-severity risks in the contract are flagged
- *   - Mutation requests target only the declared file
  *   - Evidence has at least one AST or test item
+ *   - Every Why Stack field is substantive
  */
-export class ReviewerAgent
-  implements Agent<{ patch: PatchCandidate; contract: ExplainabilityContract }, AgentResult<ReviewResult>>
-{
+export class ReviewerAgent implements Agent<ReviewInput, AgentResult<ReviewResult>> {
   public name = AgentName.REVIEWER;
 
   public async run(
-    input: { patch: PatchCandidate; contract: ExplainabilityContract },
+    input: ReviewInput,
     _ctx: RunContext
   ): Promise<AgentResult<ReviewResult>> {
     const start = Date.now();
-    const { patch, contract } = input;
+    const { file, diff, contract } = input;
     const findings: ReviewFinding[] = [];
+    const added = diff
+      .split("\n")
+      .filter((line) => line.startsWith("+") && !line.startsWith("+++"))
+      .join("\n");
 
-    // 1. Code quality checks on generated content
-    if (/\bany\b/.test(patch.newContent)) {
+    // 1. Code quality checks on added lines
+    if (/:\s*any\b|\bas any\b|<any>/.test(added)) {
       findings.push({
         id: "rv-any",
         severity: "warning",
@@ -55,7 +63,7 @@ export class ReviewerAgent
       });
     }
 
-    if (/TODO|FIXME|HACK/i.test(patch.newContent)) {
+    if (/\b(TODO|FIXME|HACK)\b/.test(added)) {
       findings.push({
         id: "rv-todo",
         severity: "warning",
@@ -127,8 +135,8 @@ export class ReviewerAgent
       evidence: [
         {
           kind: "docs",
-          ref: patch.targetFile,
-          claim: `Reviewed patch for ${patch.targetFile}: ${result.overallAssessment}`,
+          ref: file,
+          claim: `Reviewed change to ${file}: ${result.overallAssessment}`,
         },
       ],
       uncertainty: findings.filter((f) => f.severity === "warning").map((f) => f.description),

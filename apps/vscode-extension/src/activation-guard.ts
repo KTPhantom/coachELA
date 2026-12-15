@@ -51,36 +51,4 @@ export class ActivationGuard {
 
     return elapsed;
   }
-
-  /** Elapsed ms since construction (non-destructive, for testing). */
-  public elapsed(): number {
-    return Date.now() - this._startMs;
-  }
-}
-
-/**
- * LazyService wraps an expensive factory behind a once-initialised getter.
- * Use this for services that are only needed after the first user interaction,
- * keeping activation time below the 500 ms target.
- *
- * Example:
- *   const lazyGraph = new LazyService(() => new GraphProjectionService());
- *   // ... later, on first use ...
- *   const svc = lazyGraph.get();
- */
-export class LazyService<T> {
-  private _instance: T | undefined;
-
-  constructor(private readonly _factory: () => T) {}
-
-  public get(): T {
-    if (!this._instance) {
-      this._instance = this._factory();
-    }
-    return this._instance;
-  }
-
-  public isInitialised(): boolean {
-    return this._instance !== undefined;
-  }
 }

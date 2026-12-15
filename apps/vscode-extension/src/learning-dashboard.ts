@@ -11,12 +11,9 @@ import {
  * secondary webview panel in the CoachELA sidebar. It drives the M3
  * prediction interaction loop:
  *
- *   1. User approves a diff block → CoachWebview triggers prediction
+ *   1. "Run Prediction Challenge" triggers a question for the latest anchor
  *   2. This panel renders the question and captures the answer
  *   3. Answer is evaluated, event recorded, dashboard snapshot refreshed
- *
- * The provider also handles confidence self-reporting and review-queue
- * navigation.
  */
 export class LearningDashboardProvider implements vscode.WebviewViewProvider {
   public static readonly viewType = "coachela.learningDashboard";
@@ -131,39 +128,11 @@ export class LearningDashboardProvider implements vscode.WebviewViewProvider {
           break;
         }
 
-        case "confidence.rate": {
-          this._learningEngine.recordConfidence(
-            this._workspaceId,
-            this._userId,
-            action.payload.conceptId,
-            action.payload.rating
-          );
-          this._sendDashboard();
-          break;
-        }
-
         case "dashboard.request": {
           this._sendDashboard();
           break;
         }
 
-        case "review.start": {
-          // Mark concept as seen again for review
-          this._learningEngine.recordEvent({
-            id: `evt-review-${Date.now()}`,
-            workspaceId: this._workspaceId,
-            userId: this._userId,
-            conceptId: action.payload.conceptId,
-            kind: "recalled",
-            payload: { source: "review-queue" },
-            timestamp: new Date().toISOString(),
-          });
-          this._sendDashboard();
-          vscode.window.showInformationMessage(
-            `CoachELA: Reviewing concept "${action.payload.conceptId}".`
-          );
-          break;
-        }
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);

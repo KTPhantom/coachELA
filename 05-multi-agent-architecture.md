@@ -52,7 +52,7 @@ Agents cannot invoke tools outside their declared capability set. Tool calls are
 
 ## 5. Primary workflow: build and teach
 
-> Current implementation. `06-guided-reveal-spec.md` §12 describes the planned agent changes: Solution Agent, Decomposer, Question Agent, Answer Grader, and the deterministic Reveal Policy.
+> Historical (M5). The orchestrator, Planner, Code, and Tutor agents were removed in M7. The guided reveal engine reuses the Intent, Repository Analyst, Explainability, Reviewer, and Privacy Guard agents and adds the Solution Agent, Decomposer, Question Agent, and deterministic Reveal Policy (`06-guided-reveal-spec.md` §12). The Answer Grader is planned for R2.
 
 ```mermaid
 flowchart TD

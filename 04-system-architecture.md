@@ -53,7 +53,7 @@ flowchart TB
 
 ## 4. Generated-code workflow
 
-> Current implementation. The planned replacement (full-solution generation, Staging Vault, and per-piece reveal loop) is specified in `06-guided-reveal-spec.md` §6 and §12.
+> Historical (M5). This orchestrator flow was replaced in M7 by the guided reveal engine (full-solution generation, Staging Vault, per-piece reveal loop), specified in `06-guided-reveal-spec.md` §6 and §12; the orchestrator code has been removed.
 
 ```mermaid
 sequenceDiagram

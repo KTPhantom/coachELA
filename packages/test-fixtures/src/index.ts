@@ -1,13 +1,4 @@
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import type { ExplainabilityContract } from "@codedrona/contracts";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-export const FIXTURES_DIR = path.resolve(__dirname, "../../fixtures");
-export const TS_FIXTURE_DIR = path.join(FIXTURES_DIR, "ts-web-app");
-export const PYTHON_FIXTURE_DIR = path.join(FIXTURES_DIR, "python-api");
 
 export const sampleValidContract: ExplainabilityContract = {
   taskId: "task-001",

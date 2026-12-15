@@ -18,10 +18,6 @@ export class AnchorManager {
     this.learningEngine = engine;
   }
 
-  public getRepository(): LocalStoreRepository {
-    return this.repository;
-  }
-
   public createAnchor(params: {
     id: string;
     workspaceId: string;
@@ -84,7 +80,8 @@ export class AnchorManager {
       }
     }
 
-    return anchor;
+    // The repository stamps updatedAt on save; return the stored copy so callers see the same value.
+    return this.repository.getAnchor(anchor.id)!;
   }
 
   public getAnchor(id: string): KnowledgeAnchor | undefined {
@@ -93,10 +90,6 @@ export class AnchorManager {
 
   public findByFile(uri: string): KnowledgeAnchor[] {
     return this.repository.listAnchors().filter((a) => a.source.uri === uri);
-  }
-
-  public markStale(id: string): boolean {
-    return this.repository.updateAnchorStatus(id, "stale");
   }
 
   public listAnchors(workspaceId?: string): KnowledgeAnchor[] {

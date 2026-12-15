@@ -112,7 +112,7 @@ function groupPerFile(groups: ReadonlyArray<{ file: string; key: string; title: 
 }
 
 function toPieces(
-  groups: ReadonlyArray<{ file: string; title: string; hunks: Hunk[] }>,
+  groups: ReadonlyArray<{ file: string; title: string; hunks: Hunk[]; checkpoint?: boolean }>,
   orderedFiles: readonly StagedFileContent[],
   parser: ASTParser
 ): DraftPiece[] {
@@ -130,13 +130,74 @@ function toPieces(
       file: group.file,
       hunks: [...group.hunks].sort((a, b) => a.oldStart - b.oldStart),
       dependsOn,
-      checkpoint: false,
+      checkpoint: group.checkpoint ?? false,
       changedLines: group.hunks.reduce((sum, h) => sum + h.changedLines, 0),
     });
   });
-  // R1 is conservative: only the complete solution is expected to build.
+  // The complete solution is always expected to build.
   if (pieces.length > 0) pieces[pieces.length - 1].checkpoint = true;
   return pieces;
+}
+
+/** A model's proposed grouping (spec §6.2 step 2): pieces as hunk ids, in teaching order. */
+export interface ProposedGrouping {
+  pieces: Array<{ title: string; hunkIds: string[]; checkpoint: boolean }>;
+}
+
+const MAX_TITLE_LENGTH = 100;
+
+/**
+ * Accepts a model's grouping only if it is a pure regrouping of the
+ * mechanical hunks: every hunk exactly once, no unknown ids, one file per
+ * piece, imported files before the files that import them, short titles that
+ * do not quote the code. Otherwise returns the reasons, for a retry or a
+ * fallback to the mechanical pieces.
+ */
+export function applyGrouping(
+  files: readonly StagedFileContent[],
+  mechanical: readonly DraftPiece[],
+  proposal: ProposedGrouping,
+  leaks: (hunks: readonly Hunk[], title: string) => boolean
+): { ok: true; pieces: DraftPiece[] } | { ok: false; errors: string[] } {
+  const errors: string[] = [];
+  const byId = new Map(mechanical.flatMap((p) => p.hunks).map((h) => [h.id, h]));
+  const seen = new Set<string>();
+
+  if (proposal.pieces.length === 0 || proposal.pieces.length > MAX_PIECES) {
+    errors.push(`Propose between 1 and ${MAX_PIECES} pieces.`);
+  }
+  const groups = proposal.pieces.map((piece, index) => {
+    const hunks: Hunk[] = [];
+    for (const id of piece.hunkIds) {
+      const hunk = byId.get(id);
+      if (!hunk) errors.push(`Piece ${index + 1} names unknown hunk "${id}".`);
+      else if (seen.has(id)) errors.push(`Hunk "${id}" appears in more than one piece.`);
+      else {
+        seen.add(id);
+        hunks.push(hunk);
+      }
+    }
+    const fileSet = new Set(hunks.map((h) => h.file));
+    if (hunks.length === 0) errors.push(`Piece ${index + 1} has no hunks.`);
+    if (fileSet.size > 1) errors.push(`Piece ${index + 1} spans several files; keep each piece in one file.`);
+    const title = piece.title.trim();
+    if (!title || title.length > MAX_TITLE_LENGTH) errors.push(`Piece ${index + 1} needs a title of at most ${MAX_TITLE_LENGTH} characters.`);
+    else if (leaks(hunks, title)) errors.push(`Piece ${index + 1}'s title quotes the code.`);
+    return { file: hunks[0]?.file ?? "", title, hunks, checkpoint: piece.checkpoint };
+  });
+  const missing = [...byId.keys()].filter((id) => !seen.has(id));
+  if (missing.length > 0) errors.push(`Missing hunks: ${missing.join(", ")}.`);
+
+  const parser = new ASTParser();
+  const imports = importMap(files, parser);
+  groups.forEach((group, index) => {
+    const deps = imports.get(group.file) ?? new Set<string>();
+    const late = groups.findIndex((other, j) => j > index && deps.has(other.file));
+    if (late >= 0) errors.push(`Piece ${index + 1} (${group.file}) comes before piece ${late + 1}, which changes a file it imports.`);
+  });
+
+  if (errors.length > 0) return { ok: false, errors };
+  return { ok: true, pieces: toPieces(groups, orderFiles(files, parser), parser) };
 }
 
 /** Orders files so imported changed files come first and test files come last. */

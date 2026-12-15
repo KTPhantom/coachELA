@@ -74,7 +74,7 @@ export class SandboxManager {
       });
 
       // 2. Run tests
-      const { output, passed } = await this._runTests(testCommand, timeoutMs);
+      const { output, passed } = await this.runCommand(testCommand, timeoutMs);
       const durationMs = Date.now() - startTime;
 
       return {
@@ -101,9 +101,11 @@ export class SandboxManager {
     }
   }
 
-  // ── Private ───────────────────────────────────────────────────────────────
-
-  private _runTests(
+  /**
+   * Runs a command in the workspace root and reports whether it exited with 0.
+   * Callers must have the user's approval first; this never applies changes.
+   */
+  public runCommand(
     command: string,
     timeoutMs: number
   ): Promise<{ output: string; passed: boolean }> {
@@ -125,7 +127,7 @@ export class SandboxManager {
       const timer = setTimeout(() => {
         child.kill();
         resolve({
-          output: chunks.join("") + "\n[SANDBOX] Test runner timed out.",
+          output: chunks.join("") + "\n[SANDBOX] Command timed out.",
           passed: false,
         });
       }, timeoutMs);
@@ -141,7 +143,7 @@ export class SandboxManager {
       child.on("error", (err) => {
         clearTimeout(timer);
         resolve({
-          output: `[SANDBOX] Failed to start test runner: ${err.message}`,
+          output: `[SANDBOX] Failed to start command: ${err.message}`,
           passed: false,
         });
       });

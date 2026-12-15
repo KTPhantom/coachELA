@@ -27,18 +27,18 @@ describe("M1 - SecretManager & Provider Settings", () => {
 
     expect(await secrets.getConfiguredProviders()).toHaveLength(0);
 
-    await secrets.setApiKey("openai", "sk-test-key-12345");
+    await secrets.setApiKey("openrouter", "sk-or-test-key-12345");
     await secrets.setApiKey("anthropic", "sk-ant-test-key-67890");
 
-    expect(await secrets.getApiKey("openai")).toBe("sk-test-key-12345");
+    expect(await secrets.getApiKey("openrouter")).toBe("sk-or-test-key-12345");
     expect(await secrets.getApiKey("anthropic")).toBe("sk-ant-test-key-67890");
 
     const configured = await secrets.getConfiguredProviders();
-    expect(configured).toContain("openai");
+    expect(configured).toContain("openrouter");
     expect(configured).toContain("anthropic");
 
-    await secrets.deleteApiKey("openai");
-    expect(await secrets.getApiKey("openai")).toBeUndefined();
+    await secrets.deleteApiKey("openrouter");
+    expect(await secrets.getApiKey("openrouter")).toBeUndefined();
     expect(await secrets.getConfiguredProviders()).toEqual(["anthropic"]);
   });
 });

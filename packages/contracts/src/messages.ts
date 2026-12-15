@@ -1,17 +1,4 @@
-import { z } from "zod";
-
-export const MessageSchema = z.object({
-  type: z.string(),
-  requestId: z.string(),
-  schemaVersion: z.literal(1),
-  payload: z.unknown(),
-});
-export type Message<T = unknown> = {
-  type: string;
-  requestId: string;
-  schemaVersion: 1;
-  payload: T;
-};
+import type { GuidedAction, GuidedSessionView, RevealMode } from "./guided.js";
 
 export const CoachCommands = {
   START_TASK: "coach.startTask",
@@ -26,36 +13,34 @@ export const CoachCommands = {
   DEBUG_ERROR: "coach.debugError",
   SET_API_KEY: "coach.setApiKey",
   CLEAR_API_KEY: "coach.clearApiKey",
+  RESUME_SESSION: "coach.resumeSession",
+  DELETE_SAVED_SESSIONS: "coach.deleteSavedSessions",
 } as const;
 export type CoachCommand = (typeof CoachCommands)[keyof typeof CoachCommands];
-
-import type { GuidedAction, GuidedSessionView, RevealMode } from "./guided.js";
 
 // Webview -> Extension Host action types
 export type WebviewAction =
   | { type: "task.start"; payload: { prompt: string; mode?: RevealMode } }
   | { type: "guided.action"; payload: { sessionId: string; action: GuidedAction } }
+  /** Write it myself: open the scratch editor for the current piece. */
+  | { type: "guided.writeMyself"; payload: { sessionId: string; pieceId: string } }
+  /** Pick a saved session to resume (spec §13 P1). */
+  | { type: "session.resume" }
   | { type: "change.undo"; payload: { changeId: string } }
-  | { type: "secrets.saveKey"; payload: { provider: string; apiKey: string } }
-  | { type: "settings.request"; payload?: Record<string, unknown> }
   | { type: "prediction.answer"; payload: { questionId: string; blockId: string; conceptId: string; answer: string } }
-  | { type: "confidence.rate"; payload: { conceptId: string; rating: number } }
   | { type: "dashboard.request"; payload?: Record<string, unknown> }
-  | { type: "review.start"; payload: { conceptId: string } }
   | { type: "graph.request"; payload?: { filterKind?: string; filterFile?: string; depth?: number } }
-  | { type: "graph.nodeClick"; payload: { nodeId: string } }
-  | { type: "sandbox.run"; payload: { taskId: string; blockId: string } }
-  | { type: "debug.selectHypothesis"; payload: { hypothesisId: string } };
+  | { type: "graph.nodeClick"; payload: { nodeId: string } };
 
 // Extension Host -> Webview notification types
 export type HostNotification =
   | { type: "guided.session"; payload: { view: GuidedSessionView } }
   | { type: "guided.progress"; payload: { stage: string } }
+  /** How many saved sessions can be resumed. */
+  | { type: "guided.saved"; payload: { count: number } }
   | {
       type: "state.updated";
-      payload: {
-        state: string;
-      };
+      payload: { state: string };
     }
   | {
       type: "change.applied";
@@ -149,32 +134,4 @@ export type HostNotification =
         totalEdges: number;
         appliedFilter?: { kind?: string; file?: string; depth?: number };
       };
-    }
-  | {
-      type: "sandbox.result";
-      payload: {
-        taskId: string;
-        blockId: string;
-        passed: boolean;
-        output: string;
-        durationMs: number;
-        reverted: boolean;
-      };
-    }
-  | {
-      type: "debug.hypotheses";
-      payload: {
-        diagnosticMessage: string;
-        fileUri: string;
-        hypotheses: Array<{
-          id: string;
-          rank: number;
-          description: string;
-          confidence: "low" | "medium" | "high";
-          relatedAnchorIds: string[];
-          relatedNodeIds: string[];
-          suggestedExperiment: string;
-        }>;
-      };
     };
-

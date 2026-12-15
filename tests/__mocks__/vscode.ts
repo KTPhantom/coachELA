@@ -89,3 +89,21 @@ export const TreeItemCollapsibleState = { None: 0, Collapsed: 1, Expanded: 2 };
 export class ThemeIcon {
   constructor(public id: string) {}
 }
+
+// ── Language Model API (vscode.lm), for VSCodeLanguageModelProvider tests ────
+export class LanguageModelError extends Error {
+  constructor(message: string, public readonly code = "Unknown") {
+    super(message);
+  }
+}
+
+export const LanguageModelChatMessage = {
+  User: (content: string) => ({ role: "user", content }),
+};
+
+/** Tests put fake models in `lm.models`. */
+export const lm = {
+  models: [] as Array<{ vendor: string; family: string }>,
+  selectChatModels: async (selector?: { family?: string }) =>
+    lm.models.filter((m) => !selector?.family || m.family === selector.family),
+};

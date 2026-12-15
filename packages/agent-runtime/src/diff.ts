@@ -58,57 +58,41 @@ function opPrefix(op: DiffOp): string {
 }
 
 /**
- * Builds a unified diff.
- *
- * Without `contextLines`, the result is a single hunk covering the whole file,
- * so an approval view shows every line. With `contextLines`, only changed
- * regions plus that many surrounding lines are shown, in standard hunks.
+ * Builds a unified diff with `contextLines` unchanged lines around each change,
+ * in standard hunks.
  */
-export function buildUnifiedDiff(oldText: string, newText: string, file: string, contextLines?: number): string {
+export function buildUnifiedDiff(oldText: string, newText: string, file: string, contextLines = 3): string {
   const ops = diffLines(oldText, newText);
-  const header = [`--- a/${file}`, `+++ b/${file}`];
-
-  if (contextLines === undefined) {
-    const oldCount = splitLines(oldText).length;
-    const newCount = splitLines(newText).length;
-    return [
-      ...header,
-      `@@ -${oldCount === 0 ? 0 : 1},${oldCount} +${newCount === 0 ? 0 : 1},${newCount} @@`,
-      ...ops.map((op) => `${opPrefix(op)}${op.line}`),
-    ].join("\n");
-  }
 
   // Mark which ops to show: every change, plus contextLines equal ops on each side.
   const show = new Array<boolean>(ops.length).fill(false);
   ops.forEach((op, index) => {
     if (op.kind === "equal") return;
-    for (let k = Math.max(0, index - contextLines); k <= Math.min(ops.length - 1, index + contextLines); k++) {
-      show[k] = true;
-    }
+    const last = Math.min(ops.length - 1, index + contextLines);
+    for (let k = Math.max(0, index - contextLines); k <= last; k++) show[k] = true;
   });
 
-  const lines = [...header];
+  const lines = [`--- a/${file}`, `+++ b/${file}`];
+  // Lines consumed so far in each file, kept as running counts (one pass).
+  let oldPos = 0;
+  let newPos = 0;
   let index = 0;
   while (index < ops.length) {
     if (!show[index]) {
+      if (ops[index].kind !== "insert") oldPos++;
+      if (ops[index].kind !== "delete") newPos++;
       index++;
       continue;
     }
     const start = index;
     while (index < ops.length && show[index]) index++;
     const hunk = ops.slice(start, index);
-
-    // Position of the hunk in each file (1-based), derived from the ops before it.
-    let oldPos = 0;
-    let newPos = 0;
-    for (const op of ops.slice(0, start)) {
-      if (op.kind !== "insert") oldPos++;
-      if (op.kind !== "delete") newPos++;
-    }
     const oldCount = hunk.filter((op) => op.kind !== "insert").length;
     const newCount = hunk.filter((op) => op.kind !== "delete").length;
     lines.push(`@@ -${oldCount === 0 ? oldPos : oldPos + 1},${oldCount} +${newCount === 0 ? newPos : newPos + 1},${newCount} @@`);
     for (const op of hunk) lines.push(`${opPrefix(op)}${op.line}`);
+    oldPos += oldCount;
+    newPos += newCount;
   }
   return lines.join("\n");
 }

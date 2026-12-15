@@ -10,7 +10,7 @@
     "url": "https://github.com/codedrona/codedrona"
   },
   "engines": {
-    "vscode": "^1.85.0"
+    "vscode": "^1.90.0"
   },
   "categories": [
     "Programming Languages",
@@ -21,7 +21,8 @@
     "onCommand:coach.startTask",
     "onCommand:coach.explainSelection",
     "onView:coachela.coachView",
-    "onCommand:coach.setApiKey"
+    "onCommand:coach.setApiKey",
+    "onChatParticipant:coachela.coach"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -29,6 +30,14 @@
       {
         "command": "coach.startTask",
         "title": "CoachELA: Start New Task"
+      },
+      {
+        "command": "coach.resumeSession",
+        "title": "CoachELA: Resume Session"
+      },
+      {
+        "command": "coach.deleteSavedSessions",
+        "title": "CoachELA: Delete Saved Sessions"
       },
       {
         "command": "coach.explainSelection",
@@ -71,6 +80,25 @@
         "title": "CoachELA: Clear API Key"
       }
     ],
+    "chatParticipants": [
+      {
+        "id": "coachela.coach",
+        "name": "coachela",
+        "fullName": "CoachELA",
+        "description": "Build with a coach: a question before each piece of code",
+        "isSticky": true,
+        "commands": [
+          {
+            "name": "new",
+            "description": "Start a new guided session, e.g. /new add a modulo function"
+          },
+          {
+            "name": "resume",
+            "description": "Resume the most recently saved guided session in this workspace"
+          }
+        ]
+      }
+    ],
     "viewsContainers": {
       "activitybar": [
         {
@@ -109,17 +137,26 @@
         "coachela.provider": {
           "type": "string",
           "enum": [
+            "auto",
             "anthropic",
             "openrouter",
+            "vscode-lm",
             "mock"
           ],
-          "default": "anthropic",
+          "default": "auto",
           "enumDescriptions": [
+            "Use the first available: an OpenRouter API key, then the editor's built-in language model (e.g. GitHub Copilot), then an Anthropic API key.",
             "Generate code and explanations with Claude via the Anthropic API (requires an Anthropic API key).",
             "Generate with any model on OpenRouter (requires an OpenRouter API key). Prompts and code also pass through OpenRouter.",
+            "Use a language model provided by the editor (vscode.lm), such as GitHub Copilot. No API key needed; VS Code asks for your consent on first use.",
             "Offline deterministic placeholder output, for demos and testing without a model."
           ],
           "description": "Model provider used for code generation and explanations."
+        },
+        "coachela.languageModelFamily": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Model family to request from the editor's language model API (for example `gpt-4o` or `claude-sonnet-4`) when the provider is `vscode-lm` or `auto`. Empty picks the first available Copilot model."
         },
         "coachela.model": {
           "type": "string",
@@ -133,13 +170,18 @@
         },
         "coachela.revealMode": {
           "type": "string",
-          "enum": ["teach", "fast"],
+          "enum": ["build", "fast"],
           "enumDescriptions": [
-            "Ask a prediction question before revealing each piece of code.",
-            "Reveal each piece with its explanation, without questions."
+            "You write every step yourself in your own file. CoachELA gives the goal, asks a question on concepts you haven't mastered, checks your code, and helps only when you ask.",
+            "CoachELA reveals each piece with its explanation, and you apply it."
           ],
-          "default": "teach",
-          "markdownDescription": "Default mode for guided sessions. You can also pick the mode in the Coach sidebar."
+          "default": "build",
+          "markdownDescription": "Default mode for guided sessions. You can also pick the mode in the Coach sidebar. The earlier values `teach` and `balanced` are read as `build`."
+        },
+        "coachela.verifyCommand": {
+          "type": "string",
+          "default": "npm test",
+          "markdownDescription": "Command run in the workspace root to verify a checkpoint piece. CoachELA always asks before running it. Leave empty to turn checkpoint verification off."
         }
       }
     }
@@ -160,7 +202,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.13.4",
-    "@types/vscode": "^1.85.0",
+    "@types/vscode": "^1.90.0",
     "@vscode/vsce": "^3.2.1",
     "esbuild": "^0.28.2",
     "rimraf": "^6.0.1",

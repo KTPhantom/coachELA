@@ -141,10 +141,6 @@ export class DiffManager {
     return record;
   }
 
-  public getUndoStack(): readonly AppliedChangeRecord[] {
-    return this.undoStack;
-  }
-
   public canUndo(): boolean {
     return this.undoStack.length > 0;
   }

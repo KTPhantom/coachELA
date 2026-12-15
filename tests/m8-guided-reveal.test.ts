@@ -70,6 +70,9 @@ const explanation = {
 };
 
 const question = {
+  type: "predict-choice",
+  answerKey: "",
+  items: [] as string[],
   prompt: "After this change, what should happen when the second argument is zero?",
   choices: ["It returns Infinity", "It throws an error", "It returns zero"],
   answerIndex: 1,
@@ -91,7 +94,7 @@ class RoutingProvider implements LLMProviderGateway {
     let body: unknown;
     if (system.includes("solution step")) body = { files: this.solutionFiles, assumptions: ["Inputs are numbers"] };
     else if (system.includes("explanation step")) body = explanation;
-    else if (system.includes("multiple-choice question")) body = question;
+    else if (system.includes("You write one question")) body = question;
     else throw new Error(`Unexpected request: ${system.slice(0, 60)}`);
     return { text: JSON.stringify(body), model: "routing-model", tokensUsed: { prompt: 10, completion: 10, total: 20 } };
   }
@@ -217,23 +220,22 @@ describe("M8 - reveal policy", () => {
     expect(initialLevel("fast", true)).toBe("L4");
   });
 
-  it("reaches L4 within two user actions from L0, whatever the user does", () => {
-    const events = ["answer-correct", "answer-incorrect", "hint", "reveal", "skip"] as const;
-    for (const first of events) {
-      for (const second of events) {
-        const level = nextLevel(nextLevel("L0", first), second);
-        const reachable = level === "L4" || nextLevel(level, "answer-incorrect") === "L4";
-        expect(reachable).toBe(true);
-      }
-    }
-    expect(nextLevel(nextLevel("L0", "answer-incorrect"), "answer-incorrect")).toBe("L4");
+  it("climbs one rung per incorrect answer and reveals on the fourth", () => {
+    let level = nextLevel("L0", "answer-incorrect");
+    expect(level).toBe("L1");
+    level = nextLevel(level, "answer-incorrect");
+    expect(level).toBe("L2");
+    level = nextLevel(level, "answer-incorrect");
+    expect(level).toBe("L3");
+    expect(nextLevel(level, "answer-incorrect")).toBe("L4");
     expect(nextLevel("L4", "hint")).toBe("L4");
   });
 
-  it("offers one hint, at L0 only", () => {
+  it("offers hints up to L2; the last step to L4 is never a hint", () => {
     expect(canHint("L0")).toBe(true);
-    expect(canHint("L1")).toBe(false);
-    expect(canHint("L4")).toBe(false);
+    expect(canHint("L2")).toBe(true);
+    expect(canHint("L3")).toBe(false);
+    expect(nextLevel("L3", "hint")).toBe("L3");
   });
 
   it("flags question text that quotes an added line of the hidden code", () => {
@@ -257,7 +259,7 @@ describe("M8 - GuidedRevealEngine", () => {
     expect(host.disk.get("src/calc.ts")).toBe(CALC_ORIGINAL);
     expect(provider.count("solution step")).toBe(1);
     expect(provider.count("explanation step")).toBe(3);
-    expect(provider.count("multiple-choice question")).toBe(3);
+    expect(provider.count("You write one question")).toBe(3);
 
     const active = await engine.act(view.sessionId, { type: "start" });
     expect(active.current!.level).toBe("L0");
@@ -269,7 +271,7 @@ describe("M8 - GuidedRevealEngine", () => {
     expect(serialized).not.toContain("toThrow");
   });
 
-  it("walks L0 → hint → wrong answer → L4, then applies every piece with CRLF preserved", async () => {
+  it("walks L0 → hint → wrong answer → skeleton → reveal, then applies every piece with CRLF preserved", async () => {
     const provider = new RoutingProvider(SOLUTION);
     const host = fakeHost({ "src/calc.ts": crlf(CALC_ORIGINAL) });
     const { engine, view: ready } = await prepare(provider, host, "teach");
@@ -281,9 +283,16 @@ describe("M8 - GuidedRevealEngine", () => {
     expect(view.current!.hint).toBe(question.hint);
     expect(view.current!.reveal).toBeUndefined();
 
-    view = await engine.act(view.sessionId, { type: "answer", pieceId, choiceIndex: 0 });
-    expect(view.current!.level).toBe("L4");
+    view = await engine.act(view.sessionId, { type: "answer", pieceId, answer: { kind: "choice", index: 0 } });
+    expect(view.current!.level).toBe("L2");
     expect(view.current!.feedback!.grade).toBe("incorrect");
+    // The key is held back while the learner can still try again.
+    expect(view.current!.feedback!.message).not.toContain("It throws an error");
+    expect(view.current!.skeleton).toContain("export function divide");
+    expect(view.current!.skeleton).not.toContain("Division by zero");
+
+    view = await engine.act(view.sessionId, { type: "reveal", pieceId });
+    expect(view.current!.level).toBe("L4");
     expect(view.current!.feedback!.message).toContain("It throws an error");
     expect(view.current!.question).toBeUndefined();
     expect(view.current!.reveal!.diff).toContain('+  if (b === 0) throw new Error("Division by zero");');
@@ -296,7 +305,7 @@ describe("M8 - GuidedRevealEngine", () => {
 
     // Second piece: answer correctly on the first try.
     const second = view.current!.pieceId;
-    view = await engine.act(view.sessionId, { type: "answer", pieceId: second, choiceIndex: 1 });
+    view = await engine.act(view.sessionId, { type: "answer", pieceId: second, answer: { kind: "choice", index: 1 } });
     expect(view.current!.feedback!.grade).toBe("correct");
     view = await engine.act(view.sessionId, { type: "apply", pieceId: second });
 
@@ -330,7 +339,7 @@ describe("M8 - GuidedRevealEngine", () => {
     const provider = new RoutingProvider(SOLUTION);
     const host = fakeHost({ "src/calc.ts": CALC_ORIGINAL });
     const { engine, view: ready } = await prepare(provider, host, "fast");
-    expect(provider.count("multiple-choice question")).toBe(0);
+    expect(provider.count("You write one question")).toBe(0);
 
     let view = await engine.act(ready.sessionId, { type: "start" });
     expect(view.current!.level).toBe("L4");
@@ -346,13 +355,14 @@ describe("M8 - GuidedRevealEngine", () => {
     const { engine, view: ready } = await prepare(provider, host, "fast");
     const view = await engine.act(ready.sessionId, { type: "start" });
 
-    host.disk.set("src/calc.ts", `${CALC_ORIGINAL}// user edit\n`);
+    const edited = CALC_ORIGINAL.replace("return a / b;", "return a / b || 0;");
+    host.disk.set("src/calc.ts", edited);
     const stale = await engine.act(view.sessionId, { type: "apply", pieceId: view.current!.pieceId });
 
     expect(stale.status).toBe("stale");
     expect(stale.message).toContain("src/calc.ts changed");
     expect(host.applied).toHaveLength(0);
-    expect(host.disk.get("src/calc.ts")).toBe(`${CALC_ORIGINAL}// user edit\n`);
+    expect(host.disk.get("src/calc.ts")).toBe(edited);
   });
 
   it("abandon discards unapplied staged code and writes nothing more", async () => {
@@ -378,7 +388,7 @@ describe("M8 - GuidedRevealEngine", () => {
     const leaky = new RoutingProvider(SOLUTION);
     const original = leaky.generateText.bind(leaky);
     leaky.generateText = async (req) => {
-      if ((req.system ?? "").includes("multiple-choice question")) {
+      if ((req.system ?? "").includes("You write one question")) {
         leaky.requests.push(req);
         const body = { ...question, prompt: 'Does `if (b === 0) throw new Error("Division by zero");` run first?' };
         return { text: JSON.stringify(body), tokensUsed: { prompt: 1, completion: 1, total: 2 } };

@@ -54,6 +54,38 @@ export class MockLLMProvider implements LLMProviderGateway {
   }
 }
 
+/**
+ * For providers without enforced structured output (spec §14, `vscode.lm`):
+ * returns the first complete top-level JSON object in `text`, ignoring code
+ * fences and prose around it, or undefined when there is none that parses.
+ */
+export function extractJsonObject(text: string): string | undefined {
+  for (let start = text.indexOf("{"); start >= 0; start = text.indexOf("{", start + 1)) {
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = start; i < text.length; i++) {
+      const c = text[i];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (c === "\\") escaped = true;
+        else if (c === '"') inString = false;
+      } else if (c === '"') inString = true;
+      else if (c === "{") depth++;
+      else if (c === "}" && --depth === 0) {
+        const candidate = text.slice(start, i + 1);
+        try {
+          JSON.parse(candidate);
+          return candidate;
+        } catch {
+          break;
+        }
+      }
+    }
+  }
+  return undefined;
+}
+
 /** Parses a provider's JSON text, raising ProviderError on malformed output. */
 export function parseJsonResponse(response: LLMResponse, providerName: string): unknown {
   try {

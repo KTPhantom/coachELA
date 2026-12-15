@@ -284,11 +284,11 @@ The task budget (`TaskBudget`) covers generation, decomposition, contracts, ques
 ## 13. Persistence
 
 - **v1:** sessions are in memory. Closing the window or reloading the extension discards hidden pieces after a warning; applied pieces remain.
-- **P1:** persist sessions, including staged content, in VS Code's per-workspace extension storage (local only, never synced), with a `CoachELA: Resume Session` command and delete controls consistent with `deleteWorkspaceData`.
+- **P1:** persist sessions, including staged content, in VS Code's per-workspace extension storage (local only, never synced), with a `CoachELA: Resume Session` command and delete controls consistent with `deleteWorkspaceData`. *(Implemented in R4: saved after every action to `workspaceState`, at most 5 kept, removed on complete or abandon; `CoachELA: Delete Saved Sessions`.)*
 
 ## 14. Model providers and other agents
 
-- **Providers.** The session engine uses `LLMProviderGateway` and works with Anthropic, OpenRouter, and a planned **VS Code Language Model provider** (`vscode.lm`), which lets users with an editor-provided model subscription (for example GitHub Copilot) run CoachELA without an API key. That provider lacks enforced JSON output, so all JSON is validated as today and failures retry. The default `coachela.provider` becomes `auto` (built-in model first, then a configured key), per `01-product-spec.md` §13.2.
+- **Providers.** The session engine uses `LLMProviderGateway` and works with Anthropic, OpenRouter, and a planned **VS Code Language Model provider** (`vscode.lm`), which lets users with an editor-provided model subscription (for example GitHub Copilot) run CoachELA without an API key. That provider lacks enforced JSON output, so all JSON is validated as today and failures retry. The default `coachela.provider` becomes `auto`. *(R3 decision: `auto` tries an OpenRouter key first, then the built-in model, then an Anthropic key. This replaces the original "built-in model first, then a configured key" from `01-product-spec.md` §13.2.)* `vscode-lm` selects the built-in model explicitly.
 - **Other agents (deferred).** A "bring your own agent" mode via an MCP server may later accept solutions from Copilot, Kiro, Antigravity, Claude Code, or Cursor through a `coachela.stage_solution` tool. Those agents can write files and show code in their own chat, so that mode cannot guarantee code stays hidden; it will be labelled as best-effort and is out of scope for v1.
 - **Editor compatibility.** The chat participant needs the editor's chat API; VS Code forks may not provide it. The sidebar remains a complete surface everywhere. Minimum VS Code version for `vscode.chat` and `vscode.lm` is to be confirmed at implementation time and set in `engines.vscode`.
 
@@ -304,7 +304,7 @@ The task budget (`TaskBudget`) covers generation, decomposition, contracts, ques
 | Failure | Behavior |
 |---|---|
 | Solution generation fails | Session does not start; show the provider error; nothing staged. |
-| Decomposition fails coverage check twice | Fall back to one piece per file, in dependency order. |
+| Decomposition fails coverage check twice | Fall back to the mechanical pieces (§6.2 step 1), which always pass the coverage check. *(R2: changed from "one piece per file"; mechanical pieces are finer-grained and already validated.)* |
 | A piece's contract fails validation after retries | Session does not start; report the piece and validator errors. |
 | Question generation fails | Reveal the piece at L4 with its Why Stack; log the failure. |
 | Grader fails or times out | Treat as `partial`, show the answer key or Why Stack, continue. |
@@ -335,10 +335,10 @@ The task budget (`TaskBudget`) covers generation, decomposition, contracts, ques
 
 | Step | Scope |
 |---|---|
-| **R1** | Solution Agent, mechanical decomposition, Staging Vault, Reveal Policy with L0/L1/L4, Predict-choice questions, sidebar only, Fast and Teach modes. |
-| **R2** | Model-assisted decomposition, all deterministic question types, L2/L3 scaffolds, Balanced mode with mastery, Answer Grader for Explain, checkpoint verification. |
-| **R3** | `@coachela` chat participant, `vscode.lm` provider, workspace-drift regeneration. |
-| **R4 (P1)** | Write-it-myself, session persistence and resume, sandbox-verified answer keys. |
+| **R1** ✅ | Solution Agent, mechanical decomposition, Staging Vault, Reveal Policy with L0/L1/L4, Predict-choice questions, sidebar only, Fast and Teach modes. |
+| **R2** ✅ | Model-assisted decomposition, all deterministic question types, L2/L3 scaffolds, Balanced mode with mastery, Answer Grader for Explain, checkpoint verification. Open question §20.3 resolved as "ask" (no history counts as not mastered). |
+| **R3** ✅ | `@coachela` chat participant, `vscode.lm` provider, workspace-drift regeneration (context-match rebase, then regenerate remaining pieces). Default provider `auto` (see §14). |
+| **R4 (P1)** ✅ | Write-it-myself, session persistence and resume, sandbox-verified answer keys. *(R4 decisions: Write it myself is offered on checkpoint pieces only, because earlier pieces may not build on their own; a passing trial is shown next to CoachELA's version rather than applied. Key checks run in a temporary folder outside the workspace, not in `SandboxManager`, so hidden code never touches the workspace (§9); they run once per session after one approval while the session is ready, on any piece rather than checkpoints only; a key the run contradicts drops its question.)* |
 | Later | MCP "bring your own agent" mode (best-effort). |
 
 ## 20. Open questions

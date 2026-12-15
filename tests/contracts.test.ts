@@ -4,9 +4,6 @@ import { sampleValidContract } from "../packages/test-fixtures/src/index.js";
 import { calculateMastery } from "../packages/contracts/src/learning.js";
 import { AnchorManager } from "../packages/knowledge-engine/src/anchor-manager.js";
 import { LearningStateEngine } from "../packages/knowledge-engine/src/learning-engine.js";
-import { TaskStateMachine } from "../packages/agent-runtime/src/orchestrator.js";
-import { PolicyManager } from "../packages/agent-runtime/src/policy.js";
-import type { Tool } from "../packages/contracts/src/agents.js";
 
 describe("ExplainabilityContract & Validator", () => {
   const validator = new ContractValidator();
@@ -107,45 +104,5 @@ describe("AnchorManager", () => {
     expect(anchor.id).toBe("anc-1");
     expect(manager.getAnchor("anc-1")).toEqual(anchor);
     expect(manager.findByFile("file:///src/calculator.ts")).toHaveLength(1);
-  });
-});
-
-describe("TaskStateMachine & PolicyManager", () => {
-  it("should transition states correctly", () => {
-    const sm = new TaskStateMachine("task-123");
-    expect(sm.getState()).toBe("Intake");
-
-    sm.transition("Analyze");
-    expect(sm.getState()).toBe("Analyze");
-
-    sm.transition("Plan");
-    expect(sm.getState()).toBe("Plan");
-    expect(sm.getHistory()).toHaveLength(2);
-  });
-
-  it("should enforce authorization on write tools", async () => {
-    let approvalRequested = false;
-    const policy = new PolicyManager({
-      async requestApproval() {
-        approvalRequested = true;
-        return true;
-      },
-    });
-
-    const writeTool: Tool = {
-      name: "file_writer",
-      risk: "write",
-      async execute() {
-        return "written";
-      },
-    };
-
-    const isAllowed = await policy.authorizeToolExecution(writeTool, { path: "foo.ts" }, {
-      workspaceId: "ws-1",
-      taskId: "task-1",
-    });
-
-    expect(isAllowed).toBe(true);
-    expect(approvalRequested).toBe(true);
   });
 });

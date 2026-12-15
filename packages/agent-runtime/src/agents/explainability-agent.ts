@@ -5,14 +5,21 @@ import type {
 import { AgentName } from "@codedrona/contracts";
 import { parseJsonResponse, ProviderError, type LLMProviderGateway } from "../provider.js";
 import type { NormalizedIntent } from "./intent-agent.js";
-import type { LogicalBlock } from "./planner-agent.js";
-import type { PatchCandidate } from "./code-agent.js";
 import type { ContextPack } from "./repository-analyst-agent.js";
+
+/** One code change to explain: a guided-reveal piece. */
+export interface ChangeToExplain {
+  id: string;
+  title: string;
+  file: string;
+  /** Unified diff of the change. The model sees only this, never the whole file. */
+  diff: string;
+  assumptions: string[];
+}
 
 export interface ExplainabilityInput {
   intent: NormalizedIntent;
-  block: LogicalBlock;
-  patch: PatchCandidate;
+  change: ChangeToExplain;
   contextPack: ContextPack;
   taskId: string;
   /** Validator errors from the previous attempt, so a retry can correct them. */
@@ -126,7 +133,8 @@ export class ExplainabilityAgent
     _ctx: RunContext
   ): Promise<AgentResult<ExplainabilityContract>> {
     const start = Date.now();
-    const { block, patch, contextPack, taskId } = input;
+    const { change, contextPack, taskId } = input;
+    const diffHash = hashDiff(change.diff);
 
     const live = this._provider?.isLive ? await this._explainLive(input, this._provider) : undefined;
     const explanation = live?.explanation ?? this._explainFromTemplate(input);
@@ -134,8 +142,8 @@ export class ExplainabilityAgent
     const evidence: ExplainabilityContract["evidence"] = [
       {
         kind: "ast",
-        ref: `${block.targetFile}#diff-${this._hashDiff(patch.diffPreview)}`,
-        claim: `Explanation is derived from the proposed diff to ${block.targetFile}`,
+        ref: `${change.file}#diff-${diffHash}`,
+        claim: `Explanation is derived from the proposed diff to ${change.file}`,
       },
       ...contextPack.relevantFiles.slice(0, 3).map((file) => ({
         kind: "docs" as const,
@@ -146,15 +154,11 @@ export class ExplainabilityAgent
 
     const contract: ExplainabilityContract = {
       taskId,
-      blockId: block.id,
-      change: {
-        files: [block.targetFile],
-        diffHash: this._hashDiff(patch.diffPreview),
-        summary: block.description,
-      },
+      blockId: change.id,
+      change: { files: [change.file], diffHash, summary: change.title },
       whyStack: explanation.whyStack,
       concepts: explanation.concepts,
-      assumptions: patch.assumptions,
+      assumptions: change.assumptions,
       evidence,
       risks: explanation.risks,
       verification: explanation.verification,
@@ -187,16 +191,16 @@ export class ExplainabilityAgent
     input: ExplainabilityInput,
     provider: LLMProviderGateway
   ): Promise<{ explanation: Explanation; model: string; tokensUsed?: number }> {
-    const { intent, block, patch, contextPack, previousErrors } = input;
+    const { intent, change, contextPack, previousErrors } = input;
     const prompt = [
       `User goal: ${intent.goal}`,
-      `Logical block: ${block.title} — ${block.description}`,
-      `Target file: ${block.targetFile}`,
+      `Change: ${change.title}`,
+      `Target file: ${change.file}`,
       `Project conventions: ${contextPack.detectedConventions.join(", ") || "none detected"}`,
       `Known context risks: ${contextPack.risks.join("; ") || "none"}`,
-      `Assumptions made by the code step: ${patch.assumptions.join("; ")}`,
+      `Assumptions made by the code step: ${change.assumptions.join("; ")}`,
       "",
-      `<diff>\n${patch.diffPreview}\n</diff>`,
+      `<diff>\n${change.diff}\n</diff>`,
       previousErrors && previousErrors.length > 0
         ? `\nYour previous explanation was rejected by the validator. Fix these problems:\n- ${previousErrors.join("\n- ")}`
         : "",
@@ -220,16 +224,16 @@ export class ExplainabilityAgent
   }
 
   private _explainFromTemplate(input: ExplainabilityInput): Explanation {
-    const { intent, block, contextPack } = input;
+    const { intent, change, contextPack } = input;
     return {
       whyStack: {
-        what: `Implements ${block.title}: ${block.description}`,
+        what: `Implements ${change.title}`,
         why: `Directly satisfies goal: "${intent.goal.slice(0, 100)}"`,
-        whyHere: `Placed in ${block.targetFile} following detected convention: ` +
+        whyHere: `Placed in ${change.file} following detected convention: ` +
           `${contextPack.detectedConventions[0] ?? "project default"}`,
         whyNot: `Alternative approach (inline closure) rejected because it reduces testability ` +
           `and violates the named-export convention detected in this workspace`,
-        whatBreaks: `Callers of ${block.targetFile} that depend on the previous export signature ` +
+        whatBreaks: `Callers of ${change.file} that depend on the previous export signature ` +
           `will break if the function name or return type changes`,
       },
       concepts: intent.goal
@@ -249,7 +253,7 @@ export class ExplainabilityAgent
       verification: [
         {
           kind: "review",
-          instruction: `Inspect ${block.targetFile} diff and confirm the implementation matches: "${intent.goal.slice(0, 80)}"`,
+          instruction: `Inspect ${change.file} diff and confirm the implementation matches: "${intent.goal.slice(0, 80)}"`,
         },
         {
           kind: "test",
@@ -259,12 +263,12 @@ export class ExplainabilityAgent
       uncertainty: [],
     };
   }
+}
 
-  private _hashDiff(diff: string): string {
-    let h = 0;
-    for (let i = 0; i < diff.length; i++) {
-      h = (Math.imul(31, h) + diff.charCodeAt(i)) >>> 0;
-    }
-    return h.toString(16).padStart(8, "0");
+function hashDiff(diff: string): string {
+  let h = 0;
+  for (let i = 0; i < diff.length; i++) {
+    h = (Math.imul(31, h) + diff.charCodeAt(i)) >>> 0;
   }
+  return h.toString(16).padStart(8, "0");
 }
